@@ -2,11 +2,16 @@
 package mcpkit
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bilus/mcp-kit/internal/disk"
 )
 
 // Change is one file's content before and after an action.
@@ -37,7 +42,33 @@ type Hook interface {
 
 // New returns an MCP server whose actions resolve paths against root.
 func New(root string, hooks ...Hook) *mcp.Server {
-	return mcp.NewServer(&mcp.Implementation{Name: "mcp-kit", Version: "0.0.1"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "mcp-kit", Version: "0.0.1"}, nil)
+	r := runner{dir: disk.Dir(root), hooks: hooks}
+	addChange(s, r)
+	return s
+}
+
+// String describes the change in one line, such as "a.go: 12 lines, now 14".
+func (c Change) String() string {
+	switch {
+	case c.Old == nil:
+		return fmt.Sprintf("%s: created with %s", c.Path, lines(c.New))
+	case c.New == nil:
+		return fmt.Sprintf("%s: removed, it had %s", c.Path, lines(c.Old))
+	}
+	return fmt.Sprintf("%s: %s, now %d", c.Path, lines(c.Old), bytes.Count(c.New, []byte("\n")))
+}
+
+// String describes the operation's changes, one per line.
+func (op Operation) String() string {
+	var b strings.Builder
+	for i, c := range op.Changes {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(c.String())
+	}
+	return b.String()
 }
 
 // Log returns a hook that writes one line per operation to the logger.
@@ -53,3 +84,10 @@ type noHook struct{}
 
 func (noHook) Before(context.Context, Operation) error { return nil }
 func (noHook) After(context.Context, Operation, error) {}
+
+func lines(content []byte) string {
+	if n := bytes.Count(content, []byte("\n")); n != 1 {
+		return fmt.Sprintf("%d lines", n)
+	}
+	return "1 line"
+}
