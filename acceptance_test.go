@@ -19,7 +19,6 @@ const pending = "pending: see docs/plans/2026-12-01-file-actions.md"
 const poem = "one\ntwo\nthree\nfour\n"
 
 func TestChange_ReplacesTheObject(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	mustCall(t, connect(t, root, nil), "change", args{"object": args{"file": "a.txt", "match": "two"}, "text": "2"})
 	want(t, root, "a.txt", "one\n2\nthree\nfour\n")
@@ -71,7 +70,6 @@ func TestSubstitute_ReplacesEachMatchInTheFiles(t *testing.T) {
 }
 
 func TestObject_WithAnotherCountOfMatchesIsRefused(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": "x x\n"})
 	if text, failed := call(t, connect(t, root, nil), "change", args{"object": args{"file": "a.txt", "match": "x"}, "text": "y"}); !failed || !strings.Contains(text, "2 matches") {
 		t.Errorf("got %q, failed %v; want an error that names 2 matches", text, failed)
@@ -93,7 +91,6 @@ func TestBatch_AppliesAllActionsOrNone(t *testing.T) {
 }
 
 func TestHook_SeesTheChangesBeforeAnyWrite(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	h := &spy{before: func(op mcpkit.Operation) error {
 		if len(op.Changes) != 1 || string(op.Changes[0].Old) != poem || string(op.Changes[0].New) != "one\n" || op.Action != "change" {
@@ -109,7 +106,6 @@ func TestHook_SeesTheChangesBeforeAnyWrite(t *testing.T) {
 }
 
 func TestHook_RefusalLeavesFilesUnchanged(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	h := &spy{before: func(mcpkit.Operation) error { return errors.New("a.txt is read-only") }}
 	if text, failed := call(t, connect(t, root, nil, h), "change", args{"object": args{"file": "a.txt"}, "text": ""}); !failed || !strings.Contains(text, "a.txt is read-only") {
@@ -119,7 +115,6 @@ func TestHook_RefusalLeavesFilesUnchanged(t *testing.T) {
 }
 
 func TestHook_LearnsTheOutcome(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	h := &spy{}
 	cs := connect(t, root, nil, h)
