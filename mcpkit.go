@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -78,6 +77,3 @@ func lines(content []byte) string {
 	}
 	return "1 line"
 }
-
-// Record returns a hook that appends one JSON line per applied operation to w.
-func Record(w io.Writer) Hook { return logHook{} }
