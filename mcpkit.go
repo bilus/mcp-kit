@@ -56,7 +56,7 @@ func (c Change) String() string {
 	case c.New == nil:
 		return fmt.Sprintf("%s: removed, it had %s", c.Path, lines(c.Old))
 	}
-	return fmt.Sprintf("%s: %s, now %d", c.Path, lines(c.Old), bytes.Count(c.New, []byte("\n")))
+	return fmt.Sprintf("%s: %s, now %d", c.Path, lines(c.Old), lineCount(c.New))
 }
 
 // String describes the operation's changes, one per line.
@@ -72,8 +72,17 @@ func (op Operation) String() string {
 }
 
 func lines(content []byte) string {
-	if n := bytes.Count(content, []byte("\n")); n != 1 {
+	if n := lineCount(content); n != 1 {
 		return fmt.Sprintf("%d lines", n)
 	}
 	return "1 line"
+}
+
+// lineCount counts a last line without a line end too.
+func lineCount(content []byte) int {
+	n := bytes.Count(content, []byte("\n"))
+	if len(content) > 0 && content[len(content)-1] != '\n' {
+		n++
+	}
+	return n
 }
