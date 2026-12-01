@@ -19,6 +19,7 @@ type elicit = func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, erro
 // spy is a hook that counts its calls and keeps each outcome.
 type spy struct {
 	before   func(mcpkit.Operation) error
+	after    func(error)
 	befores  int
 	outcomes []error
 }
@@ -33,6 +34,9 @@ func (s *spy) Before(_ context.Context, op mcpkit.Operation) error {
 
 func (s *spy) After(_ context.Context, _ mcpkit.Operation, err error) {
 	s.outcomes = append(s.outcomes, err)
+	if s.after != nil {
+		s.after(err)
+	}
 }
 
 // module writes the files into a new directory and returns it.
