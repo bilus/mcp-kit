@@ -1,8 +1,16 @@
 package mcpkit_test
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	mcpkit "github.com/bilus/mcp-kit"
 )
 
 // pending marks an acceptance test whose milestone has not landed.
@@ -82,4 +90,83 @@ func TestBatch_AppliesAllActionsOrNone(t *testing.T) {
 	mustCall(t, connect(t, root, nil), "batch", args{"actions": []args{first, {"action": "delete", "object": args{"file": "b.txt", "match": "four\n"}}}})
 	want(t, root, "a.txt", "two\nthree\nfour\n")
 	want(t, root, "b.txt", "one\ntwo\nthree\n")
+}
+
+func TestHook_SeesTheChangesBeforeAnyWrite(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": poem})
+	h := &spy{before: func(op mcpkit.Operation) error {
+		if len(op.Changes) != 1 || string(op.Changes[0].Old) != poem || string(op.Changes[0].New) != "one\n" || op.Action != "change" {
+			t.Errorf("the hook got %+v", op)
+		}
+		want(t, root, "a.txt", poem)
+		return nil
+	}}
+	mustCall(t, connect(t, root, nil, h), "change", args{"object": args{"file": "a.txt"}, "text": "one\n"})
+	if h.befores != 1 {
+		t.Errorf("Before ran %d times, want 1", h.befores)
+	}
+}
+
+func TestHook_RefusalLeavesFilesUnchanged(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": poem})
+	h := &spy{before: func(mcpkit.Operation) error { return errors.New("a.txt is read-only") }}
+	if text, failed := call(t, connect(t, root, nil, h), "change", args{"object": args{"file": "a.txt"}, "text": ""}); !failed || !strings.Contains(text, "a.txt is read-only") {
+		t.Errorf("got %q, failed %v; want the hook's reason", text, failed)
+	}
+	want(t, root, "a.txt", poem)
+}
+
+func TestHook_LearnsTheOutcome(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": poem})
+	h := &spy{}
+	cs := connect(t, root, nil, h)
+	mustCall(t, cs, "change", args{"object": args{"file": "a.txt", "match": "one"}, "text": "1"})
+	call(t, cs, "change", args{"object": args{"file": "a.txt", "match": "missing"}, "text": "1"})
+	if len(h.outcomes) != 2 || h.outcomes[0] != nil || h.outcomes[1] == nil {
+		t.Errorf("the hook got the outcomes %v, want nil and an error", h.outcomes)
+	}
+}
+
+func TestApprove_AppliesOnlyAfterTheUsersYes(t *testing.T) {
+	t.Skip(pending)
+	for answer, content := range map[string]string{"accept": "one\n", "decline": poem} {
+		root := module(t, args{"a.txt": poem})
+		asked := ""
+		ask := func(_ context.Context, r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			asked = r.Params.Message
+			return &mcp.ElicitResult{Action: answer}, nil
+		}
+		call(t, connect(t, root, ask, mcpkit.Approve()), "change", args{"object": args{"file": "a.txt"}, "text": "one\n"})
+		want(t, root, "a.txt", content)
+		if !strings.Contains(asked, "a.txt") {
+			t.Errorf("%s: the question %q does not name a.txt", answer, asked)
+		}
+	}
+}
+
+func TestRecord_AppendsOneEntryPerAppliedOperation(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": poem})
+	var journal bytes.Buffer
+	cs := connect(t, root, nil, mcpkit.Record(&journal))
+	mustCall(t, cs, "change", args{"object": args{"file": "a.txt", "match": "one"}, "text": "1"})
+	mustCall(t, cs, "change", args{"object": args{"file": "a.txt", "match": "two"}, "text": "zero"})
+	lines := strings.Split(strings.TrimSpace(journal.String()), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], `"action":"change"`) || !strings.Contains(lines[1], "zero") {
+		t.Errorf("the journal holds\n%s", journal.String())
+	}
+}
+
+func TestLog_WritesOneLinePerOperation(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": poem})
+	var out bytes.Buffer
+	cs := connect(t, root, nil, mcpkit.Log(slog.New(slog.NewTextHandler(&out, nil))))
+	mustCall(t, cs, "change", args{"object": args{"file": "a.txt", "match": "one"}, "text": "1"})
+	if got := out.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "action=change") || !strings.Contains(got, "a.txt") {
+		t.Errorf("the log holds\n%s", got)
+	}
 }
