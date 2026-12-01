@@ -1,0 +1,80 @@
+# mcp-kit
+
+A Go library and a command that serve file actions over MCP. Every action
+passes through hooks, which can refuse it, ask the user, log it or record it.
+
+Status: the `change` tool exists. `delete`, `insert`, `move`, `copy`,
+`substitute` and `batch` are planned in
+`docs/plans/2026-12-01-file-actions.md`.
+
+## The command
+
+```sh
+go install github.com/bilus/mcp-kit/cmd/mcp-kit@latest
+mcp-kit -root /path/to/project -journal /path/to/journal.jsonl -approve
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `-root` | Directory that the actions' paths are relative to. Default: the working directory. |
+| `-journal` | File that gets one JSON line per applied operation, with each file's content before and after. |
+| `-approve` | Ask the user before each operation. |
+
+The command logs one line per operation to stderr.
+
+For Claude Code, from the project's directory:
+
+```sh
+claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
+```
+
+## The change tool
+
+`change` replaces an object with text.
+
+```json
+{"object": {"file": "main.go", "match": "oldName"}, "text": "newName"}
+```
+
+| Object | Selects |
+| --- | --- |
+| `{"file": "a.go"}` | The whole file. `change` creates a missing file. |
+| `{"file": "a.go", "match": "text"}` | That exact text, which must occur once. |
+| `{"file": "a.go", "match": "text", "expect": 3}` | That exact text, which must occur 3 times. |
+
+A match that occurs another number of times is an error, and no file changes.
+
+## The library
+
+```go
+server := mcpkit.New(root, mcpkit.Log(logger), readOnly{}, mcpkit.Approve())
+err := server.Run(ctx, &mcp.StdioTransport{})
+```
+
+A hook sees each operation before any file is written:
+
+```go
+type readOnly struct{}
+
+func (readOnly) Before(_ context.Context, op mcpkit.Operation) error {
+	for _, c := range op.Changes {
+		if strings.HasPrefix(c.Path, "vendor/") {
+			return fmt.Errorf("%s is read-only", c.Path)
+		}
+	}
+	return nil
+}
+
+func (readOnly) After(context.Context, mcpkit.Operation, error) {}
+```
+
+- `Before` gets the operation: its action and, per file, the content before
+  and after. An error refuses the operation, and the client gets its text.
+- `After` gets the outcome of every action, also of a refused or failed one.
+- `op.Confirm(question)` asks the user a yes or no question. The server
+  returns the question to the client, and the client repeats its call with
+  the answer, so `Before` runs twice. An answer counts only for the same
+  changes.
+
+Hooks run in the order given to `New`. The built-in hooks are `Log`,
+`Record` and `Approve`.
