@@ -1,0 +1,19 @@
+{Client}
+> tool call
+[Parse action]
+> action
+[Resolve objects]
+    < content
+    |F := Files|
+> operation
+[Run Before hooks]
+> operation
+[Apply changes]
+    > content
+    |F|
+> outcome
+[Run After hooks]
+    > entry
+    |Journal|
+> result
+{Client}

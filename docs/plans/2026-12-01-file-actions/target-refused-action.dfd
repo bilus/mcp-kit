@@ -1,0 +1,15 @@
+{Client}
+> tool call
+[Parse action]
+> action
+[Resolve objects]
+    < content
+    |Files|
+> operation
+[Run Before hooks]
+> question
+{User}
+> no
+[Run After hooks]
+> refusal
+{Client}

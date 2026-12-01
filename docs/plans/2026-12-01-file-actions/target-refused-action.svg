@@ -1,0 +1,42 @@
+<svg viewBox="0 0 990 390" width="990" height="390" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0L10,5L0,10z" fill="#000"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="990" height="390" fill="#fff"/>
+  <rect x="46" y="146" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <rect x="40" y="140" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="120" y="175" fill="#000" text-anchor="middle">Client</text>
+  <rect x="290" y="140" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="370" y="175" fill="#000" text-anchor="middle">Parse action</text>
+  <line x1="200" y1="170" x2="287" y2="170" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="245" y="162" fill="#000" text-anchor="middle">tool call</text>
+  <rect x="540" y="140" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="620" y="175" fill="#000" text-anchor="middle">Resolve objects</text>
+  <line x1="450" y1="170" x2="537" y2="170" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="495" y="162" fill="#000" text-anchor="middle">action</text>
+  <line x1="545" y1="40" x2="695" y2="40" stroke="#000" stroke-width="2"/>
+  <line x1="545" y1="76" x2="695" y2="76" stroke="#000" stroke-width="2"/>
+  <text x="620" y="62" fill="#000" text-anchor="middle">Files</text>
+  <line x1="620" y1="76" x2="620" y2="137" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="628" y="113" fill="#000">content</text>
+  <rect x="790" y="140" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="870" y="175" fill="#000" text-anchor="middle">Run Before hooks</text>
+  <line x1="700" y1="170" x2="787" y2="170" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="745" y="162" fill="#000" text-anchor="middle">operation</text>
+  <rect x="796" y="296" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <rect x="790" y="290" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="870" y="325" fill="#000" text-anchor="middle">User</text>
+  <line x1="870" y1="200" x2="870" y2="287" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="878" y="250" fill="#000">question</text>
+  <rect x="540" y="290" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="620" y="325" fill="#000" text-anchor="middle">Run After hooks</text>
+  <line x1="790" y1="320" x2="703" y2="320" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="745" y="312" fill="#000" text-anchor="middle">no</text>
+  <rect x="296" y="296" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <rect x="290" y="290" width="160" height="60" fill="#fff" stroke="#000" stroke-width="2"/>
+  <text x="370" y="325" fill="#000" text-anchor="middle">Client</text>
+  <line x1="540" y1="320" x2="453" y2="320" stroke="#000" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="495" y="312" fill="#000" text-anchor="middle">refusal</text>
+</svg>
