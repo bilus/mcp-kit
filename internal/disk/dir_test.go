@@ -1,0 +1,66 @@
+package disk_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/bilus/mcp-kit/internal/disk"
+)
+
+func TestDir_Write(t *testing.T) {
+	root := t.TempDir()
+	d := disk.Dir(root)
+	if err := os.WriteFile(filepath.Join(root, "run.sh"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{"run.sh": "new", "sub/dir/a.txt": "created"} {
+		if err := d.Write(path, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+		got, exists, err := d.Read(path)
+		if err != nil || !exists || string(got) != content {
+			t.Errorf("%s holds %q (exists %v, error %v), want %q", path, got, exists, err, content)
+		}
+	}
+	if info, err := os.Stat(filepath.Join(root, "run.sh")); err != nil || info.Mode().Perm() != 0o755 {
+		t.Errorf("run.sh has the mode %v (error %v), want 0755", info.Mode().Perm(), err)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 2 {
+		t.Errorf("the root holds %d entries (error %v), want run.sh and sub alone", len(entries), err)
+	}
+}
+
+func TestDir_Write_Error(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := disk.Dir(root).Write("a/b.txt", []byte("x"))
+	if err == nil || err.Error() != "write a/b.txt: not a directory" {
+		t.Errorf("got the error %v, want one with the relative path", err)
+	}
+}
+
+func TestDir_Read_MissingFile(t *testing.T) {
+	content, exists, err := disk.Dir(t.TempDir()).Read("none.txt")
+	if content != nil || exists || err != nil {
+		t.Errorf("got %q, exists %v, error %v; want a missing file without an error", content, exists, err)
+	}
+}
+
+func TestDir_Remove(t *testing.T) {
+	d := disk.Dir(t.TempDir())
+	if err := d.Write("a.txt", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Remove("a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists, _ := d.Read("a.txt"); exists {
+		t.Error("a.txt exists after its removal")
+	}
+	if err := d.Remove("a.txt"); err == nil || err.Error() != "remove a.txt: no such file or directory" {
+		t.Errorf("got the error %v for a second removal", err)
+	}
+}
