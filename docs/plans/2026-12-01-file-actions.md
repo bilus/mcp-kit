@@ -55,9 +55,10 @@ All 14 sentences are drafted.
 - Destination: a position, or `{"file": "new/path"}` for a file object.
 - Change: one file's content before and after an action (`Path`, `Old`, `New`).
   `Old` is nil for a created file, `New` is nil for a removed file.
-- Operation: the tool's name, all changes of its action, and the client's session.
+- Operation: the tool's name and all changes of its action. `op.Confirm(question)` asks the user a yes or no question (see Changes to the plan).
 - Hook: `Before(ctx, op) error` and `After(ctx, op, err)`. Hooks run in the
   order of registration. The server stops at the first error of a `Before`.
+  `Before` runs again when the client repeats its call with the user's answer.
   `After` also runs for an action whose objects did not resolve; its
   operation then has no changes.
 - `change` on a file object creates a missing file, with its parent directories.
@@ -126,7 +127,7 @@ a failed write, the journal's fields.
 
 | Risk | Why it is risky | Milestone |
 | --- | --- | --- |
-| The client does not support elicitation | Approve asks the user with MCP's `elicitation/create`, and not every client implements it | 1 with the SDK's client, 2 with Claude Code |
+| The client does not support elicitation | Approve asks the user with an MCP elicitation, and not every client implements it | 1 with the SDK's client: settled, see Changes to the plan. 2 with Claude Code: open |
 | A model sends an object that mixes two kinds | One argument holds five kinds of object, told apart by their fields | 2 for file and match objects; the reviews at stages 10 and 13 repeat the trial for the later kinds |
 | An operation on several files is applied in part | Each file is written on its own, so `move`, `substitute` and `batch` have no single commit | 4 and 5: all changes are computed and given to the hooks before the first write, and a failed write restores the files already changed, as far as the file system allows |
 | A model takes a whole-line object for exact text | `match` selects exact text, `range` and `lines` select whole lines | 3 |
@@ -314,7 +315,12 @@ stages 10 and 13 repeat that trial for the new tools.
 
 ## Changes to the plan
 
-none
+- Step 1.2 landed with 106 lines, 6 over the limit: my check read the size script's output through a pipe and lost its exit status. Later steps go through a script that stops on it.
+- Stage 2: step 2.3 is `Object.Replace`, which returns the new content. The tool builds the `Change`, because `Change` belongs to the public package and `internal/edit` cannot import it.
+- Stage 3: `internal/disk.Dir` reads, writes and removes files, and the runner applies changes with it. The runner is unexported, so its tests (step 3.4) moved to stage 4 and call the `change` tool.
+- Stage 5: MCP's protocol version 2026-07-28 refuses `elicitation/create` while the server handles a call. The SDK's error: `"elicitation/create" cannot be sent while serving a request on protocol version 2026-07-28: return an InputRequests map instead`. So `Operation.Session` is gone and `Operation.Confirm(question)` replaces it: the tool returns the question, the client repeats its call with the answer, and `Before` runs a second time. The question's id is a hash of the action, the question and every change, so an answer for old content does not approve new content (TestOperation_Confirm_AnswerCountsForTheSameChangesOnly). For a client on an older protocol version the SDK asks the client directly and calls the handler again. Requirement 12 is unchanged. The stage has five steps: extract the handler, add Confirm, make Approve use it, two tests.
+- Stage 6 has a fourth step with tests of the journal's fields and of a failed operation's log record.
+- The review planned after stage 4 runs after stage 7, together with the trial under Claude Code, to save one review round.
 
 ## Follow-ups
 
