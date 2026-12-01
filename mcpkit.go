@@ -79,9 +79,6 @@ func Log(l *slog.Logger) Hook { return noHook{} }
 // Record returns a hook that appends one JSON line per applied operation to w.
 func Record(w io.Writer) Hook { return noHook{} }
 
-// Approve returns a hook that asks the user through the client before each operation.
-func Approve() Hook { return noHook{} }
-
 type noHook struct{}
 
 func (noHook) Before(context.Context, Operation) error { return nil }
