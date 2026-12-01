@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -73,20 +72,12 @@ func (op Operation) String() string {
 	return b.String()
 }
 
-// Log returns a hook that writes one line per operation to the logger.
-func Log(l *slog.Logger) Hook { return noHook{} }
-
-// Record returns a hook that appends one JSON line per applied operation to w.
-func Record(w io.Writer) Hook { return noHook{} }
-
-type noHook struct{}
-
-func (noHook) Before(context.Context, Operation) error { return nil }
-func (noHook) After(context.Context, Operation, error) {}
-
 func lines(content []byte) string {
 	if n := bytes.Count(content, []byte("\n")); n != 1 {
 		return fmt.Sprintf("%d lines", n)
 	}
 	return "1 line"
 }
+
+// Record returns a hook that appends one JSON line per applied operation to w.
+func Record(w io.Writer) Hook { return logHook{} }
