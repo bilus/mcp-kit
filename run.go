@@ -15,6 +15,18 @@ type runner struct {
 	hooks []Hook
 }
 
+// handler returns a tool's handler that runs the action which resolve
+// computes from the tool's arguments.
+func handler[In any](r runner, action string, resolve func(In, disk.Dir) ([]Change, error)) mcp.ToolHandlerFor[In, any] {
+	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		op, err := r.run(ctx, action, req.Session, func(dir disk.Dir) ([]Change, error) { return resolve(in, dir) })
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: op.String()}}}, nil, nil
+	}
+}
+
 // run resolves an action's changes, asks the hooks, writes the files and
 // tells the hooks the outcome. It returns the first error; no file changes
 // when resolve or a hook returns one.

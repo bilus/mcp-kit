@@ -1,7 +1,6 @@
 package mcpkit
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,13 +19,7 @@ func addChange(s *mcp.Server, r runner) {
 		Name:        "change",
 		Description: "Replace an object with text. A file object replaces the whole file, and creates a missing one.",
 	}
-	mcp.AddTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, in changeArgs) (*mcp.CallToolResult, any, error) {
-		op, err := r.run(ctx, tool.Name, req.Session, in.resolve)
-		if err != nil {
-			return nil, nil, err
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: op.String()}}}, nil, nil
-	})
+	mcp.AddTool(s, tool, handler(r, tool.Name, changeArgs.resolve))
 }
 
 // resolve returns the change of the object's file.
