@@ -142,7 +142,6 @@ func TestApprove_AppliesOnlyAfterTheUsersYes(t *testing.T) {
 }
 
 func TestRecord_AppendsOneEntryPerAppliedOperation(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	var journal bytes.Buffer
 	cs := connect(t, root, nil, mcpkit.Record(&journal))
@@ -155,7 +154,6 @@ func TestRecord_AppendsOneEntryPerAppliedOperation(t *testing.T) {
 }
 
 func TestLog_WritesOneLinePerOperation(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	var out bytes.Buffer
 	cs := connect(t, root, nil, mcpkit.Log(slog.New(slog.NewTextHandler(&out, nil))))
