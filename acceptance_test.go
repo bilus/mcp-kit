@@ -126,7 +126,6 @@ func TestHook_LearnsTheOutcome(t *testing.T) {
 }
 
 func TestApprove_AppliesOnlyAfterTheUsersYes(t *testing.T) {
-	t.Skip(pending)
 	for answer, content := range map[string]string{"accept": "one\n", "decline": poem} {
 		root := module(t, args{"a.txt": poem})
 		asked := ""
