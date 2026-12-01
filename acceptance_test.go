@@ -1,6 +1,7 @@
 package mcpkit_test
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -59,4 +60,26 @@ func TestSubstitute_ReplacesEachMatchInTheFiles(t *testing.T) {
 	mustCall(t, connect(t, root, nil), "substitute", args{"object": args{"file": "*.txt"}, "pattern": `id(\d+)`, "replacement": "n$1"})
 	want(t, root, "a.txt", "n1 n22\n")
 	want(t, root, "b.txt", "n3\n")
+}
+
+func TestObject_WithAnotherCountOfMatchesIsRefused(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": "x x\n"})
+	if text, failed := call(t, connect(t, root, nil), "change", args{"object": args{"file": "a.txt", "match": "x"}, "text": "y"}); !failed || !strings.Contains(text, "2 matches") {
+		t.Errorf("got %q, failed %v; want an error that names 2 matches", text, failed)
+	}
+	want(t, root, "a.txt", "x x\n")
+}
+
+func TestBatch_AppliesAllActionsOrNone(t *testing.T) {
+	t.Skip(pending)
+	root := module(t, args{"a.txt": poem, "b.txt": poem})
+	first := args{"action": "delete", "object": args{"file": "a.txt", "match": "one\n"}}
+	if _, failed := call(t, connect(t, root, nil), "batch", args{"actions": []args{first, {"action": "delete", "object": args{"file": "b.txt", "match": "missing"}}}}); !failed {
+		t.Error("the batch with a missing match succeeded")
+	}
+	want(t, root, "a.txt", poem)
+	mustCall(t, connect(t, root, nil), "batch", args{"actions": []args{first, {"action": "delete", "object": args{"file": "b.txt", "match": "four\n"}}}})
+	want(t, root, "a.txt", "two\nthree\nfour\n")
+	want(t, root, "b.txt", "one\ntwo\nthree\n")
 }
