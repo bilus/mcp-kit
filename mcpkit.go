@@ -28,13 +28,15 @@ type Operation struct {
 	// Action is the tool's name: change, delete, insert, move, copy, substitute or batch.
 	Action  string
 	Changes []Change
-	// Session is the client's session, for a hook that asks the user.
-	Session *mcp.ServerSession
+	// answers holds the user's answers that came with the client's call.
+	answers mcp.InputResponseMap
 }
 
 // Hook observes each operation, and may refuse it before any file is written.
 type Hook interface {
-	// Before refuses the operation by returning an error.
+	// Before refuses the operation by returning an error. The server calls
+	// it again for the same action after the user answers a question of
+	// [Operation.Confirm].
 	Before(ctx context.Context, op Operation) error
 	// After receives the operation's outcome; err is nil for an applied operation.
 	After(ctx context.Context, op Operation, err error)

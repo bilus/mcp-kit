@@ -2,6 +2,7 @@ package mcpkit
 
 import (
 	"context"
+	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -19,8 +20,12 @@ type runner struct {
 // computes from the tool's arguments.
 func handler[In any](r runner, action string, resolve func(In, disk.Dir) ([]Change, error)) mcp.ToolHandlerFor[In, any] {
 	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		op, err := r.run(ctx, action, req.Session, func(dir disk.Dir) ([]Change, error) { return resolve(in, dir) })
-		if err != nil {
+		op, err := r.run(ctx, action, req.Params.InputResponses, func(dir disk.Dir) ([]Change, error) { return resolve(in, dir) })
+		var question *unanswered
+		switch {
+		case errors.As(err, &question):
+			return &mcp.CallToolResult{InputRequests: question.request()}, nil, nil
+		case err != nil:
 			return nil, nil, err
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: op.String()}}}, nil, nil
@@ -30,11 +35,16 @@ func handler[In any](r runner, action string, resolve func(In, disk.Dir) ([]Chan
 // run resolves an action's changes, asks the hooks, writes the files and
 // tells the hooks the outcome. It returns the first error; no file changes
 // when resolve or a hook returns one.
-func (r runner) run(ctx context.Context, action string, session *mcp.ServerSession, resolve func(disk.Dir) ([]Change, error)) (Operation, error) {
+func (r runner) run(ctx context.Context, action string, answers mcp.InputResponseMap, resolve func(disk.Dir) ([]Change, error)) (Operation, error) {
 	changes, err := resolve(r.dir)
-	op := Operation{Action: action, Changes: changes, Session: session}
+	op := Operation{Action: action, Changes: changes, answers: answers}
 	if err == nil {
 		err = r.before(ctx, op)
+	}
+	// An open question is no outcome: the client calls again with the answer.
+	var question *unanswered
+	if errors.As(err, &question) {
+		return op, err
 	}
 	if err == nil {
 		err = apply(r.dir, changes)
