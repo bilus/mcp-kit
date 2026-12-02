@@ -19,9 +19,9 @@ func TestDir_Write(t *testing.T) {
 		if err := d.Write(path, strings.NewReader(content)); err != nil {
 			t.Fatal(err)
 		}
-		got, exists, err := d.Read(path)
-		if err != nil || !exists || string(got) != content {
-			t.Errorf("%s holds %q (exists %v, error %v), want %q", path, got, exists, err, content)
+		got, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil || string(got) != content {
+			t.Errorf("%s holds %q (error %v), want %q", path, got, err, content)
 		}
 	}
 	if info, err := os.Stat(filepath.Join(root, "run.sh")); err != nil || info.Mode().Perm() != 0o755 {
@@ -43,13 +43,6 @@ func TestDir_Write_Error(t *testing.T) {
 	}
 }
 
-func TestDir_Read_MissingFile(t *testing.T) {
-	content, exists, err := disk.Dir(t.TempDir()).Read("none.txt")
-	if content != nil || exists || err != nil {
-		t.Errorf("got %q, exists %v, error %v; want a missing file without an error", content, exists, err)
-	}
-}
-
 func TestDir_Remove(t *testing.T) {
 	d := disk.Dir(t.TempDir())
 	if err := d.Write("a.txt", strings.NewReader("x")); err != nil {
@@ -58,7 +51,7 @@ func TestDir_Remove(t *testing.T) {
 	if err := d.Remove("a.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if _, exists, _ := d.Read("a.txt"); exists {
+	if _, exists, _ := d.Open("a.txt"); exists {
 		t.Error("a.txt exists after its removal")
 	}
 	if err := d.Remove("a.txt"); err == nil || err.Error() != "remove a.txt: no such file or directory" {

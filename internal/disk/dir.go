@@ -40,18 +40,6 @@ func (d Dir) Open(path string) (*Content, bool, error) {
 	return &Content{SectionReader: io.NewSectionReader(f, 0, info.Size()), file: f}, true, nil
 }
 
-// Read returns the file's content, and false for a file that does not exist.
-func (d Dir) Read(path string) ([]byte, bool, error) {
-	content, err := os.ReadFile(d.abs(path))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("read %s: %w", path, unwrapPath(err))
-	}
-	return content, true, nil
-}
-
 // Write replaces the file's content in one rename, creating the file and its
 // directories when they are missing.
 func (d Dir) Write(path string, content io.Reader) error {
