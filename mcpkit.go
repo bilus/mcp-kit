@@ -57,6 +57,7 @@ func New(root string, hooks ...Hook) *mcp.Server {
 	r := runner{dir: disk.Dir(root), hooks: hooks}
 	addChange(s, r)
 	addDelete(s, r)
+	addInsert(s, r)
 	return s
 }
 
