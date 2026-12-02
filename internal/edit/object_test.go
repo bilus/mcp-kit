@@ -38,6 +38,14 @@ func TestObject_Spans(t *testing.T) {
 		{name: "from matches twice", object: edit.Object{File: "a", From: "o", To: "four"}, content: poem, err: `a: 3 matches of "o", want 1`},
 		{name: "no to after from", object: edit.Object{File: "a", From: "three", To: "one"}, content: poem, err: `a: no "one" after "three"`},
 		{name: "a range without to", object: edit.Object{File: "a", From: "one"}, content: poem, err: "a: a range needs from and to"},
+		{name: "lines in the middle", object: edit.Object{File: "a", Lines: []int{2, 3}}, content: poem, want: []edit.Span{{4, 14}}},
+		{name: "one line", object: edit.Object{File: "a", Lines: []int{1, 1}}, content: poem, want: []edit.Span{{0, 4}}},
+		{name: "the last line without a line end", object: edit.Object{File: "a", Lines: []int{2, 2}}, content: "one\ntwo", want: []edit.Span{{4, 7}}},
+		{name: "lines past the end", object: edit.Object{File: "a", Lines: []int{3, 5}}, content: poem, err: "a: lines 3 to 5, but the file has 4 lines"},
+		{name: "lines of an empty file", object: edit.Object{File: "a", Lines: []int{1, 1}}, content: "", err: "a: lines 1 to 1, but the file has 0 lines"},
+		{name: "lines in the wrong order", object: edit.Object{File: "a", Lines: []int{3, 2}}, content: poem, err: "a: lines needs the first and the last line's number, counted from 1"},
+		{name: "one number", object: edit.Object{File: "a", Lines: []int{3}}, content: poem, err: "a: lines needs the first and the last line's number, counted from 1"},
+		{name: "lines with a match", object: edit.Object{File: "a", Match: "one", Lines: []int{1, 1}}, content: poem, err: "a: an object takes one of match, from with to, and lines"},
 		{name: "a match with a range", object: edit.Object{File: "a", Match: "one", From: "one", To: "two"}, content: poem, err: "a: an object takes one of match, from with to, and lines"},
 	}
 	for _, c := range cases {
@@ -70,6 +78,16 @@ func TestObject_Spans_RangeAcrossChunks(t *testing.T) {
 	long := strings.Repeat("x", 100<<10)
 	content := "first\n" + long + "FROM" + long + "\n" + long + "TO" + long + "\nlast\n"
 	got, err := edit.Object{File: "a", From: "FROM", To: "TO"}.Spans(section(content))
+	want := []edit.Span{{6, int64(len(content) - 5)}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v (error %v), want %v", got, err, want)
+	}
+}
+
+func TestObject_Spans_LinesLongerThanAChunk(t *testing.T) {
+	long := strings.Repeat("x", 100<<10)
+	content := "first\n" + long + "\n" + long + "\nlast\n"
+	got, err := edit.Object{File: "a", Lines: []int{2, 3}}.Spans(section(content))
 	want := []edit.Span{{6, int64(len(content) - 5)}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v (error %v), want %v", got, err, want)
