@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -66,6 +67,35 @@ func (m *machine) ChangeFile(rt *rapid.T) {
 	m.apply(rt, "change", args{"object": args{"file": path}, "text": text}, path, &text)
 }
 
+func (m *machine) ChangeMatch(rt *rapid.T) {
+	path := m.path(rt)
+	old, text := part(rt, m.files[path]), content().Draw(rt, "text")
+	after := strings.ReplaceAll(m.files[path], old, text)
+	m.apply(rt, "change", args{"object": m.match(rt, path, old), "text": text}, path, &after)
+}
+
+func (m *machine) DeleteMatch(rt *rapid.T) {
+	path := m.path(rt)
+	old := part(rt, m.files[path])
+	after := strings.ReplaceAll(m.files[path], old, "")
+	m.apply(rt, "delete", args{"object": m.match(rt, path, old)}, path, &after)
+}
+
+func (m *machine) DeleteFile(rt *rapid.T) {
+	path := m.path(rt)
+	m.apply(rt, "delete", args{"object": args{"file": path}}, path, nil)
+}
+
+// match returns a match object that expects the true number of matches,
+// and leaves a number of 1 out at times.
+func (m *machine) match(rt *rapid.T, path, text string) args {
+	object := args{"file": path, "match": text}
+	if n := strings.Count(m.files[path], text); n != 1 || rapid.Bool().Draw(rt, "expect 1") {
+		object["expect"] = n
+	}
+	return object
+}
+
 // apply calls the tool, which must succeed, and gives the model the file's
 // content after it; nil stands for a removed file.
 func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *string) {
@@ -77,6 +107,29 @@ func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *st
 		return
 	}
 	m.files[path] = *after
+}
+
+// path draws one of the model's files.
+func (m *machine) path(rt *rapid.T) string {
+	paths := make([]string, 0, len(m.files))
+	for path := range m.files {
+		paths = append(paths, path)
+	}
+	if len(paths) == 0 {
+		rt.Skip("no file is left")
+	}
+	sort.Strings(paths)
+	return rapid.SampledFrom(paths).Draw(rt, "file")
+}
+
+// part draws a text from inside the content, cut between two characters.
+func part(rt *rapid.T, content string) string {
+	runes := []rune(content)
+	if len(runes) == 0 {
+		rt.Skip("the content is empty")
+	}
+	start := rapid.IntRange(0, len(runes)-1).Draw(rt, "start")
+	return string(runes[start:rapid.IntRange(start+1, len(runes)).Draw(rt, "end")])
 }
 
 // content draws lines of arbitrary Unicode text. A few frequent characters
