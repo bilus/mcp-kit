@@ -114,7 +114,9 @@ func restore(dir disk.Dir, c Change) error {
 type contents struct {
 	dir disk.Dir
 	// open holds each file that the operation has opened, by its clean path.
-	open map[string]*disk.Content
+	open map[string]opened
+	// actions counts the staged actions.
+	actions int
 	// staged holds one change for each file that an action has changed, by
 	// its clean path, and paths holds those paths in their first order.
 	staged map[string]Change
@@ -132,22 +134,23 @@ func (c *contents) old(name string) (*io.SectionReader, error) {
 		return staged.content()
 	}
 	// Many actions of a batch may read one file, which needs one open file.
-	if content, ok := c.open[key]; ok {
-		return io.NewSectionReader(content, 0, content.Size()), nil
+	if file, ok := c.open[key]; ok {
+		return io.NewSectionReader(file.content, 0, file.content.Size()), nil
 	}
 	content, exists, err := c.dir.Open(name)
 	if err != nil || !exists {
 		return nil, err
 	}
 	if c.open == nil {
-		c.open = map[string]*disk.Content{}
+		c.open = map[string]opened{}
 	}
-	c.open[key] = content
+	c.open[key] = opened{content: content, action: c.actions}
 	return io.NewSectionReader(content, 0, content.Size()), nil
 }
 
 // stage adds an action's changes, whose old contents came from old.
 func (c *contents) stage(changes []Change) error {
+	c.actions++
 	for _, next := range changes {
 		name := path.Clean(next.Path)
 		staged, ok := c.staged[name]
@@ -202,18 +205,24 @@ func (c *contents) glob(pattern string) ([]string, error) {
 	return files, nil
 }
 
-// release closes a file that no change of the operation reads.
+// release closes a file that the present action opened and no longer reads.
 func (c *contents) release(name string) {
 	key := path.Clean(name)
-	// A staged change of another file may hold a part of this file.
-	if content, ok := c.open[key]; ok && len(c.paths) == 0 {
-		_ = content.Close()
+	// A change of an earlier action may hold a part of a file that it opened.
+	if file, ok := c.open[key]; ok && file.action == c.actions {
+		_ = file.content.Close()
 		delete(c.open, key)
 	}
 }
 
 func (c *contents) close() {
-	for _, content := range c.open {
-		_ = content.Close()
+	for _, file := range c.open {
+		_ = file.content.Close()
 	}
+}
+
+// opened is an open file with the number of actions staged before it opened.
+type opened struct {
+	content *disk.Content
+	action  int
 }

@@ -56,6 +56,13 @@ func TestBatch(t *testing.T) {
 				{"action": "change", "object": args{"file": "a.txt/b"}, "text": "new\n"},
 			},
 			err: "action 2 (change): read a.txt/b: not a directory"},
+		{name: "a substitute keeps a file open that an earlier copy reads",
+			actions: []args{
+				{"action": "change", "object": args{"file": "c.txt"}, "text": "needle\n"},
+				{"action": "copy", "object": args{"file": "a.txt"}, "to": args{"file": "b.txt"}},
+				{"action": "substitute", "object": args{"file": "*.txt"}, "pattern": "needle", "replacement": "N"},
+			},
+			want: args{"a.txt": poem, "b.txt": poem, "c.txt": "N\n"}, changed: []string{"c.txt", "b.txt"}},
 		{name: "an empty text", actions: []args{{"action": "change", "object": args{"file": "a.txt"}, "text": ""}},
 			want: args{"a.txt": ""}, changed: []string{"a.txt"}},
 		{name: "a change without a text", actions: []args{{"action": "change", "object": args{"file": "a.txt"}}},
