@@ -29,6 +29,7 @@ func TestSubstitute(t *testing.T) {
 		{name: "a directory alone", args: args{"object": args{"file": "sub"}, "pattern": `id`, "replacement": "n"}, err: "sub: no file matches"},
 		{name: "a pattern with an error", args: args{"object": args{"file": "a.txt"}, "pattern": `(`, "replacement": "n"},
 			err: "pattern: error parsing regexp: missing closing ): `(`"},
+		{name: "an empty pattern", args: args{"object": args{"file": "a.txt"}, "pattern": "", "replacement": "n"}, err: "substitute needs a pattern"},
 		{name: "a match object", args: args{"object": args{"file": "a.txt", "match": "id"}, "pattern": `id`, "replacement": "n"},
 			err: "substitute takes a file object, with pattern and expect beside it"},
 	}

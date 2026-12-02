@@ -29,6 +29,10 @@ func (a substituteArgs) resolve(open *contents) ([]Change, error) {
 	if !a.Object.IsFile() || a.Object.Expect != nil {
 		return nil, errors.New("substitute takes a file object, with pattern and expect beside it")
 	}
+	// An empty pattern would match between all characters of every line.
+	if a.Pattern == "" {
+		return nil, errors.New("substitute needs a pattern")
+	}
 	paths, err := open.glob(a.Object.File)
 	if err != nil {
 		return nil, err

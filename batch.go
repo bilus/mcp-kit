@@ -17,11 +17,11 @@ type batchArgs struct {
 type batchEntry struct {
 	Action      string        `json:"action" jsonschema:"the tool: change, delete, insert, copy, move or substitute"`
 	Object      edit.Object   `json:"object,omitempty" jsonschema:"for change, delete, copy, move and substitute"`
-	Text        string        `json:"text,omitempty" jsonschema:"for change and insert"`
+	Text        *string       `json:"text,omitempty" jsonschema:"for change and insert"`
 	At          edit.Position `json:"at,omitempty" jsonschema:"for insert"`
 	To          edit.Position `json:"to,omitempty" jsonschema:"for copy and move"`
 	Pattern     string        `json:"pattern,omitempty" jsonschema:"for substitute"`
-	Replacement string        `json:"replacement,omitempty" jsonschema:"for substitute"`
+	Replacement *string       `json:"replacement,omitempty" jsonschema:"for substitute"`
 	Expect      *int          `json:"expect,omitempty" jsonschema:"for substitute: the total number of matches"`
 }
 
@@ -51,18 +51,29 @@ func (a batchArgs) resolve(open *contents) ([]Change, error) {
 	return open.changes(), nil
 }
 
+// resolve returns the changes of the entry's tool. It refuses an entry
+// without a text that the tool's own schema requires, since an absent text
+// would otherwise count as an empty one.
 func (e batchEntry) resolve(open *contents) ([]Change, error) {
+	switch {
+	case e.Action == "change" && e.Text == nil:
+		return nil, errors.New("change needs a text")
+	case e.Action == "insert" && e.Text == nil:
+		return nil, errors.New("insert needs a text")
+	case e.Action == "substitute" && e.Replacement == nil:
+		return nil, errors.New("substitute needs a replacement")
+	}
 	switch e.Action {
 	case "change":
-		return changeArgs{Object: e.Object, Text: e.Text}.resolve(open)
+		return changeArgs{Object: e.Object, Text: *e.Text}.resolve(open)
 	case "delete":
 		return deleteArgs{Object: e.Object}.resolve(open)
 	case "insert":
-		return insertArgs{At: e.At, Text: e.Text}.resolve(open)
+		return insertArgs{At: e.At, Text: *e.Text}.resolve(open)
 	case "copy", "move":
 		return transferArgs{Object: e.Object, To: e.To}.resolve(open, e.Action == "move")
 	case "substitute":
-		return substituteArgs{Object: e.Object, Pattern: e.Pattern, Replacement: e.Replacement, Expect: e.Expect}.resolve(open)
+		return substituteArgs{Object: e.Object, Pattern: e.Pattern, Replacement: *e.Replacement, Expect: e.Expect}.resolve(open)
 	}
 	return nil, errors.New("no such action; a batch takes change, delete, insert, copy, move and substitute")
 }
