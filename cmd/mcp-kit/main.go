@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -37,14 +38,26 @@ func run() error {
 		hooks = append(hooks, mcpkit.Approve())
 	}
 	if *journal != "" {
-		f, err := os.OpenFile(*journal, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
+		// A path that cannot be opened is an error before the first operation.
+		if _, err := journalFile(*journal).Write(nil); err != nil {
 			return fmt.Errorf("journal: %w", err)
 		}
-		defer f.Close()
-		hooks = append(hooks, mcpkit.Record(f))
+		hooks = append(hooks, mcpkit.Record(journalFile(*journal)))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	return mcpkit.New(dir, hooks...).Run(ctx, &mcp.StdioTransport{})
+}
+
+// journalFile appends to the file at its path. It opens the file for every
+// write, since an action may replace a journal that lies below the root.
+type journalFile string
+
+func (j journalFile) Write(line []byte) (int, error) {
+	f, err := os.OpenFile(string(j), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return 0, err
+	}
+	n, err := f.Write(line)
+	return n, errors.Join(err, f.Close())
 }
