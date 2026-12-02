@@ -1,6 +1,7 @@
 package mcpkit_test
 
 import (
+	"io"
 	"reflect"
 	"testing"
 
@@ -38,4 +39,27 @@ func TestChange_Edits(t *testing.T) {
 	}}
 	mustCall(t, connect(t, root, nil, h), "change", args{"object": args{"file": "a.txt", "match": "one", "expect": two}, "text": "1"})
 	want(t, root, "a.txt", "1 two 1")
+}
+
+func TestChange_New(t *testing.T) {
+	cases := []struct {
+		name   string
+		change mcpkit.Change
+		want   string
+	}{
+		{name: "two edits", change: mcpkit.Change{Old: section("one two one"), Edits: []mcpkit.Edit{{End: 3, Text: "1"}, {Start: 8, End: 11, Text: "1"}}}, want: "1 two 1"},
+		{name: "an insert without a removed span", change: mcpkit.Change{Old: section("ab"), Edits: []mcpkit.Edit{{Start: 1, End: 1, Text: "-"}}}, want: "a-b"},
+		{name: "no edit", change: mcpkit.Change{Old: section("ab")}, want: "ab"},
+		{name: "a created file", change: mcpkit.Change{Edits: []mcpkit.Edit{{Text: "x"}}}, want: "x"},
+		{name: "a removed file", change: mcpkit.Change{Old: section("ab"), Removed: true}, want: ""},
+	}
+	for _, c := range cases {
+		if got := read(t, c.change.New()); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	overlap := mcpkit.Change{Old: section("abc"), Edits: []mcpkit.Edit{{End: 2}, {Start: 1, End: 3}}}
+	if _, err := io.ReadAll(overlap.New()); err == nil {
+		t.Error("edits that overlap gave a content")
+	}
 }
