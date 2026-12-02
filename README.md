@@ -53,7 +53,7 @@ claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 | `{"file": "a.go", "after": "text"}` | After that line. |
 | `{"file": "a.go", "at": "start"}`, `{"file": "a.go", "at": "end"}` | The file's first or last place. |
 
-`insert` adds a line end to a text that would otherwise join another line.
+`insert` adds a line end to a text that lacks one.
 It needs an existing file; `change` with a file object creates one.
 
 A match that occurs another number of times is an error, and no file changes.

@@ -33,7 +33,7 @@ func (p Position) Insert(content *io.SectionReader, text string) (int64, string,
 			text = "\n" + text
 		}
 	}
-	if at < content.Size() && !strings.HasSuffix(text, "\n") {
+	if !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
 	return at, text, nil
