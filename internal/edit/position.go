@@ -19,7 +19,7 @@ type Position struct {
 // Insert returns the position's offset in content, and text with the line
 // ends that keep it on lines of its own.
 func (p Position) Insert(content *io.SectionReader, text string) (int64, string, error) {
-	at, err := p.offset(content)
+	at, err := p.Offset(content)
 	if err != nil {
 		return 0, "", err
 	}
@@ -39,7 +39,13 @@ func (p Position) Insert(content *io.SectionReader, text string) (int64, string,
 	return at, text, nil
 }
 
-func (p Position) offset(content *io.SectionReader) (int64, error) {
+// IsFile reports whether the position names a file alone, without a place.
+func (p Position) IsFile() bool {
+	return p.Before == "" && p.After == "" && p.At == ""
+}
+
+// Offset returns the offset of the position's place in content.
+func (p Position) Offset(content *io.SectionReader) (int64, error) {
 	if p.File == "" {
 		return 0, errors.New("a position needs a file")
 	}
