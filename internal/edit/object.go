@@ -45,13 +45,19 @@ func (o Object) Spans(content *io.SectionReader) ([]Span, error) {
 	if o.Expect != nil {
 		want = *o.Expect
 	}
+	return counted(o.File, content, o.Match, want)
+}
+
+// counted returns the matches of text, and an error for another number of
+// them than want.
+func counted(file string, content *io.SectionReader, text string, want int) ([]Span, error) {
 	// A reader of its own leaves the caller's place in content alone.
-	spans, err := matches(io.NewSectionReader(content, 0, content.Size()), []byte(o.Match))
+	spans, err := matches(io.NewSectionReader(content, 0, content.Size()), []byte(text), 0)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", o.File, err)
+		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	if len(spans) != want {
-		return nil, fmt.Errorf("%s: %s of %q, want %d", o.File, count(len(spans), "match", "matches"), o.Match, want)
+		return nil, fmt.Errorf("%s: %s of %q, want %d", file, count(len(spans), "match", "matches"), text, want)
 	}
 	return spans, nil
 }
@@ -59,8 +65,9 @@ func (o Object) Spans(content *io.SectionReader) ([]Span, error) {
 // chunk is the number of bytes that matches reads at once.
 const chunk = 64 << 10
 
-// matches returns the occurrences of text that do not overlap.
-func matches(content io.Reader, text []byte) ([]Span, error) {
+// matches returns the occurrences of text that do not overlap, and stops
+// after limit of them when limit is above zero.
+func matches(content io.Reader, text []byte, limit int) ([]Span, error) {
 	var spans []Span
 	buf := make([]byte, 0, chunk+len(text))
 	// base is the offset of buf's first byte in the content.
@@ -71,6 +78,9 @@ func matches(content io.Reader, text []byte) ([]Span, error) {
 		for i := bytes.Index(buf, text); i >= 0; i = bytes.Index(buf[at:], text) {
 			spans = append(spans, Span{Start: base + int64(at+i), End: base + int64(at+i+len(text))})
 			at += i + len(text)
+			if len(spans) == limit {
+				return spans, nil
+			}
 		}
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			return spans, nil
