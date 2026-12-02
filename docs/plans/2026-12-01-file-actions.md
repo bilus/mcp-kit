@@ -307,6 +307,9 @@ stages 12 and 15 repeat that trial for the new tools.
 | 12.6 | Unskip the delete and insert acceptance tests | test | 5 |
 | 12.7 | Document the delete and insert tools, their objects and positions in the README | cleanup | 40 |
 | 12.8 | Report a failed read of an open content with the relative path | fix | 30 |
+| 12.9 | Make insert end its text with a line end at the file's end too | fix | 10 |
+| 12.10 | Say in the schema that a range's anchor may hold line ends | cleanup | 5 |
+| 12.11 | Record the trial of delete and insert under Claude Code | cleanup | 10 |
 
 ### Stage 13
 
@@ -363,11 +366,13 @@ stages 12 and 15 repeat that trial for the new tools.
 - Stage 9: the switch of `Change` to readers had 156 lines in one step, so it landed as steps 9.5 to 9.9, and the removals as two steps.
 - Stages 10 to 12: with edits, delete and insert need no computation in `internal/edit`; each tool builds its edits from spans or from a position's offset, so the plan's delete and insert computations are part of the tools' steps. In a range, `from` must occur once, and `to` is its first occurrence after `from`. `insert` refuses a missing file and an empty text, and it adds a line end where the text would join a line.
 - Stage 12 opens with a fix: since stage 9 the tool's answer was computed after the old contents closed, so it held a read error in place of the line counts. No test read the answer of `change`; TestChange_AnswersWithTheLineCounts does now.
+- Trial of 2026-12-02 after stage 12, Claude Code 2.1.273 with Haiku and the three tools alone. Run 1 (five tasks that named the anchors): all five calls had valid arguments. `delete` with `from` and `to: "}"` ended at the inner loop's brace and left a stray `}`; `insert` at the end left a last line without a line end. Steps 12.9 and 12.10 answer both. Run 2 (the file's text in the prompt, "remove the whole Debug function"): the model chose `lines: [11, 16]` for lines 16 to 21 and broke the file; the insert at the end was correct. The risk "A model takes a whole-line object for exact text" stays open in a new form: a model miscounts line numbers.
 
 ## Follow-ups
 
 - Refuse a path outside the root in the server itself. Until then a hook can refuse the change of such a file, but not its read.
 - Let a hook replace an operation's changes, besides refusing them.
+- Guard the lines object against a miscounted number, for example with the expected text of its first line, or remove the object. The user decides.
 - Stream the texts of the journal. `Record` holds each edit's removed and inserted text in memory, so a replaced file of 1 GB needs that much.
 - Objects for a language's syntax, such as a Go function by name.
 - Settings for Claude Code that deny Edit, Write and shell commands that write files, so all changes go through this server.
