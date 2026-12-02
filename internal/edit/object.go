@@ -18,7 +18,7 @@ type Object struct {
 	Expect *int `json:"expect,omitempty" jsonschema:"number of matches that the file must hold, 1 when omitted"`
 	// From and To are empty for every object but a range.
 	From string `json:"from,omitempty" jsonschema:"with to: select whole lines, from the one line that contains this text"`
-	To   string `json:"to,omitempty" jsonschema:"with from: the selection ends with the next line that contains this text"`
+	To   string `json:"to,omitempty" jsonschema:"with from: the selection ends with the first line after it that contains this text; the text may hold line ends, such as \"\\n}\\n\" for a line that holds a closing brace alone"`
 	// Lines is nil for every object but a lines object.
 	Lines []int `json:"lines,omitempty" jsonschema:"select whole lines by number: the first and the last, counted from 1"`
 }
