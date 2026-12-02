@@ -74,7 +74,7 @@ func (r runner) before(ctx context.Context, op Operation) error {
 func apply(dir disk.Dir, changes []Change) error {
 	for _, c := range changes {
 		var err error
-		if c.New == nil {
+		if c.Removed {
 			err = dir.Remove(c.Path)
 		} else {
 			err = dir.Write(c.Path, bytes.NewReader(c.New))

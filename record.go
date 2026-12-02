@@ -52,7 +52,7 @@ func (h *recordHook) After(_ context.Context, op Operation, err error) {
 		if err != nil {
 			return
 		}
-		entry.Changes[i] = journalChange{Path: c.Path, Created: c.Old == nil, Removed: c.New == nil, Edits: edits}
+		entry.Changes[i] = journalChange{Path: c.Path, Created: c.Old == nil, Removed: c.Removed, Edits: edits}
 	}
 	line, err := json.Marshal(entry)
 	if err != nil {

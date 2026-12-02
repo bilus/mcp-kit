@@ -38,7 +38,7 @@ func (op Operation) questionID(question string) (string, error) {
 	fmt.Fprintf(h, "%q%q", op.Action, question)
 	for _, c := range op.Changes {
 		// The edits and the old content fix the new content.
-		fmt.Fprintf(h, "%q%t%t%d:", c.Path, c.Old == nil, c.New == nil, c.oldContent().Size())
+		fmt.Fprintf(h, "%q%t%t%d:", c.Path, c.Old == nil, c.Removed, c.oldContent().Size())
 		if _, err := io.Copy(h, c.oldContent()); err != nil {
 			return "", fmt.Errorf("read %s: %w", c.Path, err)
 		}

@@ -18,8 +18,9 @@ type Change struct {
 	Path string
 	// Old is nil for a file that the action creates.
 	Old []byte
-	// New is nil for a file that the action removes.
 	New []byte
+	// Removed is true for a file that the action removes.
+	Removed bool
 	// Edits lists the spans of Old that differ in New, in order and without overlap.
 	Edits []Edit
 }
@@ -70,7 +71,7 @@ func (c Change) String() string {
 		return fmt.Sprintf("%s: %v", c.Path, err)
 	case c.Old == nil:
 		return fmt.Sprintf("%s: created with %s", c.Path, lines(after))
-	case c.New == nil:
+	case c.Removed:
 		return fmt.Sprintf("%s: removed, it had %s", c.Path, lines(before))
 	}
 	return fmt.Sprintf("%s: %s, now %d", c.Path, lines(before), after)

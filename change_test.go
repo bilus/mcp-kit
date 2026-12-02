@@ -16,7 +16,7 @@ func TestChange_String(t *testing.T) {
 		{change: mcpkit.Change{Path: "a", Old: []byte("done"), New: []byte("approved")}, want: "a: 1 line, now 1"},
 		{change: mcpkit.Change{Path: "a", Old: []byte{}, New: []byte("x\ny")}, want: "a: 0 lines, now 2"},
 		{change: mcpkit.Change{Path: "a", New: []byte("x\n")}, want: "a: created with 1 line"},
-		{change: mcpkit.Change{Path: "a", Old: []byte("x\ny\n")}, want: "a: removed, it had 2 lines"},
+		{change: mcpkit.Change{Path: "a", Old: []byte("x\ny\n"), Removed: true}, want: "a: removed, it had 2 lines"},
 	}
 	for _, c := range cases {
 		if got := c.change.String(); got != c.want {
