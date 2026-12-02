@@ -87,20 +87,20 @@ hook, which runs in Run After hooks.
 
 | Test | Requirement | Status |
 | --- | --- | --- |
-| TestChange_ReplacesTheObject | 1 | skipped; failed without the skip |
+| TestChange_ReplacesTheObject | 1 | passes; its tool or hook dates from stage 4 |
 | TestDelete_RemovesTheObject | 2 | passes since stage 12 |
 | TestInsert_AddsTextAtThePosition | 3 | passes since stage 12 |
 | TestMove_TakesTheObjectToThePosition | 4 | passes since stage 16 |
 | TestCopy_RepeatsTheObjectAtThePosition | 5 | passes since stage 15 |
 | TestSubstitute_ReplacesEachMatchInTheFiles | 6 | passes since stage 17 |
-| TestObject_WithAnotherCountOfMatchesIsRefused | 7 | skipped; failed without the skip |
+| TestObject_WithAnotherCountOfMatchesIsRefused | 7 | passes; its tool or hook dates from stage 4 |
 | TestBatch_AppliesAllActionsOrNone | 8 | passes since stage 19 |
-| TestHook_SeesTheChangesBeforeAnyWrite | 9 | skipped; failed without the skip |
-| TestHook_RefusalLeavesFilesUnchanged | 10 | skipped; failed without the skip |
-| TestHook_LearnsTheOutcome | 11 | skipped; failed without the skip |
-| TestApprove_AppliesOnlyAfterTheUsersYes | 12 | skipped; failed without the skip |
-| TestRecord_AppendsOneEntryPerAppliedOperation | 13 | skipped; failed without the skip |
-| TestLog_WritesOneLinePerOperation | 14 | skipped; failed without the skip |
+| TestHook_SeesTheChangesBeforeAnyWrite | 9 | passes; its tool or hook dates from stage 4 |
+| TestHook_RefusalLeavesFilesUnchanged | 10 | passes; its tool or hook dates from stage 4 |
+| TestHook_LearnsTheOutcome | 11 | passes; its tool or hook dates from stage 4 |
+| TestApprove_AppliesOnlyAfterTheUsersYes | 12 | passes; its tool or hook dates from stage 5 |
+| TestRecord_AppendsOneEntryPerAppliedOperation | 13 | passes; its tool or hook dates from stage 6 |
+| TestLog_WritesOneLinePerOperation | 14 | passes; its tool or hook dates from stage 6 |
 | TestChange_OfALargeFileAllocatesLittle | 15 | passes since stage 9; see Changes to the plan for its failure before |
 
 The tests are in `acceptance_test.go` and call the server through the
@@ -154,7 +154,7 @@ regular expression in other commands).
 | 3 | A client changes a file that is larger than the memory at hand | 13, 15 | Architecture: every later action builds on Change, so its form changes before they exist. | 8-9 |
 | 4 | A client deletes text and inserts text, by range and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 10-14 |
 | 5 | A client moves and copies text and files | 4, 5 | Value: a model moves a block by naming two anchors, without sending the block's text. | 15-16 |
-| 6 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 17-19 |
+| 6 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 17-21 |
 
 Feature flag: none. A tool is registered in the stage that completes its
 action, so no client can reach an unfinished action.
@@ -181,8 +181,9 @@ action, so no client can reach an unfinished action.
 | 16 | feature | Add the move tool with restore on a failed write, and both tools in the state machine | Glue, and the first operation that writes two files. | |
 | 17 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
 | 18 | test | Add substitute and the pattern object to the state machine | Stage 17 reached 368 lines with its seventh step. | |
-| 19 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
-| 20 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
+| 19 | feature | Join a file's changes by several actions into one change | Bottom up: a batch's later action reads the content after the earlier ones. | |
+| 20 | feature | Add the batch tool that resolves all actions before one operation, and its properties | It needs every other action to exist. | |
+| 21 | refactor | Give the search of a text a file of its own in internal/edit | The actions' computations stayed in the tools, so the search alone had no place of its own. | yes |
 
 Reductions taken: none. Until stage 16 every registered tool changes one
 file per operation, so no restore is needed before it.
@@ -387,17 +388,29 @@ stages 12 and 17 repeat that trial for the new tools.
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 19.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
-| 19.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
-| 19.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
-| 19.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+| 19.1 | Add the pieces of a content after edits: spans of the old content, texts and other contents | feature | 80 |
+| 19.2 | Build a change's new content from its pieces, as a content that a reader reads at any offset | refactor | 71 |
+| 19.3 | Join a change with a later change of its new content into one change | feature | 70 |
+| 19.4 | Let an operation's contents hold staged changes, so a later read gives the content after them | feature | 73 |
 
 ### Stage 20
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 20.1 | Move each action's computation into a file of its own | refactor | 100 |
-| 20.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
+| 20.1 | Register the batch tool, which resolves its actions in order into one operation | feature | 69 |
+| 20.2 | Test a batch with actions on one file, created and removed files, and a failing action | test | 86 |
+| 20.3 | Document the batch tool and unskip its acceptance test | cleanup | 12 |
+| 20.4 | Split the state machine's call of a tool from the action's effect on the model | refactor | 39 |
+| 20.5 | Add batches of valid actions to the state machine, which must equal their actions in sequence | test | 58 |
+| 20.6 | Add batches that end with an invalid action to the state machine | test | 19 |
+
+### Stage 21
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 21.1 | Move the search of a text in a stream into a file of its own | refactor | 76 |
+| 21.2 | Shorten three exported docstrings that tell the caller nothing new | cleanup | 5 |
+| 21.3 | Record stages 19 to 21 and the trial of substitute and batch in the plan | cleanup | 40 |
 
 ## Changes to the plan
 
@@ -418,6 +431,8 @@ stages 12 and 17 repeat that trial for the new tools.
 - The state machine's hook must not stop the test from the server's goroutine: with `t.Fatal` there, the handler ended without an answer and the client waited forever. The hook records a failed read in its view.
 - Trial of 2026-12-02 after stage 16, Claude Code 2.1.273 with Haiku and the five tools, with the file's text in the prompt: move a function to another file, rename a file, copy a function into a new file. All four calls had valid arguments, and the ranges ended with anchors that hold line ends, such as `"\t}\n}"`. One call named a place in the missing file count.go; the server answered `count.go: no such file`, and the model repeated the call with the path alone. The files were correct; the moved function left the two empty lines around it in shop.go.
 - Stages 17 and 18: a pattern matches inside one line and never a line end, as in sed and vim, so `^` and `$` name each line's start and end. Go's `regexp` reads a stream for the first match alone, and a search that starts again after each match loses the text before it, which `^` and `\b` need; a search per line needs neither. A glob has the syntax of Go's `path.Match`, where `*` stays inside one directory. `substitute` refuses files without any match, and a file without a match is no part of the operation; the server closes such a file at once. The tool's computation is in the tool, as for delete and insert. Stage 17 reached 448 lines with the state machine's steps, so they are stage 18, and the former stages 18 and 19 are now 19 and 20. Planted defect: a match that ends after its first byte fails the state machine in its second test.
+- Stages 19 to 21: in a batch, an action reads each file as the actions before it leave it. The server keeps one change for each file and joins a later change into it, so the hooks, the journal and the restore get edits of the file's content on the disk. For that, a content after edits is a list of pieces (spans of the old content, texts, other contents), which a reader reads at any offset; `Change.New` reads the same pieces. A file that a batch creates and then removes is no part of its operation. A batch holds no batch. The batch stage reached 461 lines, so the joined changes are stage 19 and the tool with its properties stage 20. The regroup of `internal/edit` is stage 21 and smaller than planned: the actions' computations are in the tools, so the search of a text alone moved, into `search.go`. Run of 2026-12-02: `go test -count=1 ./...` passes with no skipped test, and the properties pass with `-rapid.checks=3000`. Planted defects: an edit that drops the first of two inserted contents fails the property of valid actions after 22 tests; a removed file that a later action can still read fails the property of invalid actions after 262 tests.
+- Trial of 2026-12-02 after stage 21, Claude Code 2.1.273 with Haiku and the seven tools, with the texts of shop.go and cart.go in the prompt: rename an identifier in every .go file with one substitute, then one batch that removes a function, removes the import block and adds a first line. Both calls had valid arguments: `{"object": {"file": "*.go"}, "pattern": "\\bprices\\b", "replacement": "amounts"}`, and a batch of two deletes by range and one insert at the start. Both files were correct; the removed import block left two empty lines.
 
 ## Follow-ups
 
