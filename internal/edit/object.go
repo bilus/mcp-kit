@@ -1,4 +1,4 @@
-// Package edit computes new file contents from objects, without touching a file.
+// Package edit finds the spans of a content that objects select.
 package edit
 
 import (
