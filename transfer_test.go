@@ -44,3 +44,47 @@ func TestCopy(t *testing.T) {
 		})
 	}
 }
+
+func TestMove(t *testing.T) {
+	cases := []struct {
+		name   string
+		object args
+		to     args
+		want   args
+		gone   string
+		err    string
+	}{
+		{name: "a range to another file", object: args{"file": "a.txt", "from": "two", "to": "three"}, to: args{"file": "b.txt", "at": "end"}, want: args{"a.txt": "one\nfour\n", "b.txt": "zero\ntwo\nthree\n"}},
+		{name: "a line down", object: args{"file": "a.txt", "from": "one", "to": "\n"}, to: args{"file": "a.txt", "after": "three"}, want: args{"a.txt": "two\nthree\none\nfour\n"}},
+		{name: "a line up", object: args{"file": "a.txt", "from": "four", "to": "\n"}, to: args{"file": "a.txt", "at": "start"}, want: args{"a.txt": "four\none\ntwo\nthree\n"}},
+		{name: "a line to its own end", object: args{"file": "a.txt", "from": "two", "to": "\n"}, to: args{"file": "a.txt", "after": "two"}, want: args{}},
+		{name: "a line to its own start", object: args{"file": "a.txt", "from": "two", "to": "\n"}, to: args{"file": "a.txt", "before": "two"}, want: args{}},
+		{name: "the whole text to the end of a file without a last line end", object: args{"file": "b.txt", "match": "zero"}, to: args{"file": "b.txt", "at": "end"}, want: args{"b.txt": "zero\n"}},
+		{name: "a file to a new path", object: args{"file": "a.txt"}, to: args{"file": "sub/c.txt"}, want: args{"sub/c.txt": poem}, gone: "a.txt"},
+		{name: "a file into a place", object: args{"file": "b.txt"}, to: args{"file": "a.txt", "at": "end"}, want: args{"a.txt": poem + "zero\n"}, gone: "b.txt"},
+		{name: "a match to a new file", object: args{"file": "a.txt", "match": "two\n"}, to: args{"file": "c.txt"}, want: args{"a.txt": "one\nthree\nfour\n", "c.txt": "two\n"}},
+		{name: "a place inside the object", object: args{"file": "a.txt", "from": "two", "to": "four"}, to: args{"file": "a.txt", "before": "three"}, err: "a.txt: the destination lies inside the object"},
+		{name: "a file into itself", object: args{"file": "a.txt"}, to: args{"file": "a.txt", "at": "end"}, err: "a.txt: a file cannot move into itself"},
+		{name: "a file onto itself", object: args{"file": "a.txt"}, to: args{"file": "./a.txt"}, err: "./a.txt: the file exists"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := module(t, args{"a.txt": poem, "b.txt": "zero"})
+			text, failed := call(t, connect(t, root, nil), "move", args{"object": c.object, "to": c.to})
+			if failed != (c.err != "") || !strings.Contains(text, c.err) {
+				t.Errorf("got %q, failed %v; want the error %q", text, failed, c.err)
+			}
+			files := args{"a.txt": poem, "b.txt": "zero"}
+			for name, content := range c.want {
+				files[name] = content
+			}
+			delete(files, c.gone)
+			for name, content := range files {
+				want(t, root, name, content.(string))
+			}
+			if c.gone != "" {
+				gone(t, root, c.gone)
+			}
+		})
+	}
+}
