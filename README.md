@@ -31,12 +31,15 @@ claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 ## The tools
 
 `change` replaces an object with text, `delete` removes an object, and
-`insert` adds whole lines at a position.
+`insert` adds whole lines at a position. `copy` inserts a copy of an object
+at a position, and `move` also takes the object out of its source.
 
 ```json
 {"object": {"file": "main.go", "match": "oldName"}, "text": "newName"}
 {"object": {"file": "main.go", "from": "func old(", "to": "\n}\n"}}
 {"at": {"file": "main.go", "after": "import ("}, "text": "\t\"fmt\""}
+{"object": {"file": "main.go", "from": "func help(", "to": "\n}\n"}, "to": {"file": "help.go", "at": "end"}}
+{"object": {"file": "old.go"}, "to": {"file": "new.go"}}
 ```
 
 | Object | Selects |
@@ -51,6 +54,16 @@ claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 | `{"file": "a.go", "before": "text"}` | Before the line that contains the text, which must occur once. |
 | `{"file": "a.go", "after": "text"}` | After that line. |
 | `{"file": "a.go", "at": "start"}`, `{"file": "a.go", "at": "end"}` | The file's first or last place. |
+
+`copy` and `move` take one object: a file, one match, or a range. Their
+destination `to` is a position, or a file's path alone:
+
+- At a position, the object's text goes on lines of its own.
+- A path alone must name no existing file. The server creates the file from
+  the object, so `move` of a file object to a path renames the file.
+
+An operation that changes two files changes both or none: when the second
+write fails, the server puts the first file back.
 
 `insert` adds a line end to a text that lacks one.
 It needs an existing file; `change` with a file object creates one.
