@@ -96,7 +96,7 @@ func TestBatch_AppliesAllActionsOrNone(t *testing.T) {
 func TestHook_SeesTheChangesBeforeAnyWrite(t *testing.T) {
 	root := module(t, args{"a.txt": poem})
 	h := &spy{before: func(op mcpkit.Operation) error {
-		if len(op.Changes) != 1 || string(op.Changes[0].Old) != poem || string(op.Changes[0].New) != "one\n" || op.Action != "change" {
+		if len(op.Changes) != 1 || read(t, op.Changes[0].Old) != poem || read(t, op.Changes[0].New()) != "one\n" || op.Action != "change" {
 			t.Errorf("the hook got %+v", op)
 		}
 		want(t, root, "a.txt", poem)

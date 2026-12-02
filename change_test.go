@@ -12,11 +12,11 @@ func TestChange_String(t *testing.T) {
 		change mcpkit.Change
 		want   string
 	}{
-		{change: mcpkit.Change{Path: "a", Old: []byte("one\ntwo\n"), New: []byte("one\n")}, want: "a: 2 lines, now 1"},
-		{change: mcpkit.Change{Path: "a", Old: []byte("done"), New: []byte("approved")}, want: "a: 1 line, now 1"},
-		{change: mcpkit.Change{Path: "a", Old: []byte{}, New: []byte("x\ny")}, want: "a: 0 lines, now 2"},
-		{change: mcpkit.Change{Path: "a", New: []byte("x\n")}, want: "a: created with 1 line"},
-		{change: mcpkit.Change{Path: "a", Old: []byte("x\ny\n"), Removed: true}, want: "a: removed, it had 2 lines"},
+		{change: mcpkit.Change{Path: "a", Old: section("one\ntwo\n"), Edits: []mcpkit.Edit{{Start: 4, End: 8}}}, want: "a: 2 lines, now 1"},
+		{change: mcpkit.Change{Path: "a", Old: section("done"), Edits: []mcpkit.Edit{{End: 4, Text: "approved"}}}, want: "a: 1 line, now 1"},
+		{change: mcpkit.Change{Path: "a", Old: section(""), Edits: []mcpkit.Edit{{Text: "x\ny"}}}, want: "a: 0 lines, now 2"},
+		{change: mcpkit.Change{Path: "a", Edits: []mcpkit.Edit{{Text: "x\n"}}}, want: "a: created with 1 line"},
+		{change: mcpkit.Change{Path: "a", Old: section("x\ny\n"), Removed: true}, want: "a: removed, it had 2 lines"},
 	}
 	for _, c := range cases {
 		if got := c.change.String(); got != c.want {

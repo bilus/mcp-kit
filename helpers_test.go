@@ -3,8 +3,10 @@ package mcpkit_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -107,4 +109,18 @@ func gone(t *testing.T, root, name string) {
 	if _, err := os.Stat(filepath.Join(root, name)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("%s still exists: %v", name, err)
 	}
+}
+
+func read(t *testing.T, content io.Reader) string {
+	t.Helper()
+	got, err := io.ReadAll(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(got)
+}
+
+// section returns the text as a file's old content.
+func section(text string) *io.SectionReader {
+	return io.NewSectionReader(strings.NewReader(text), 0, int64(len(text)))
 }

@@ -13,16 +13,16 @@ import (
 	"github.com/bilus/mcp-kit/internal/disk"
 )
 
-// Change is one file's content before and after an action.
+// Change is one file's content before an action, with the edits that the action makes.
 type Change struct {
 	Path string
-	// Old is nil for a file that the action creates.
-	Old []byte
-	New []byte
+	// Old is nil for a file that the action creates. Read it with ReadAt,
+	// which leaves the place of every other reader alone.
+	Old *io.SectionReader
+	// Edits lists the spans of Old that the action replaces, in order and without overlap.
+	Edits []Edit
 	// Removed is true for a file that the action removes.
 	Removed bool
-	// Edits lists the spans of Old that differ in New, in order and without overlap.
-	Edits []Edit
 }
 
 // Edit replaces one span of a file's old content with a text.
@@ -59,13 +59,28 @@ func New(root string, hooks ...Hook) *mcp.Server {
 	return s
 }
 
+// New returns a reader of the content after the action, empty for a removed file.
+func (c Change) New() io.Reader {
+	if c.Removed {
+		return strings.NewReader("")
+	}
+	old := c.oldContent()
+	var parts []io.Reader
+	at := int64(0)
+	for _, e := range c.Edits {
+		parts = append(parts, io.NewSectionReader(old, at, e.Start-at), strings.NewReader(e.Text))
+		at = e.End
+	}
+	return io.MultiReader(append(parts, io.NewSectionReader(old, at, old.Size()-at))...)
+}
+
 // String describes the change in one line, such as "a.go: 12 lines, now 14".
 func (c Change) String() string {
 	before, err := lineCount(c.oldContent())
 	if err != nil {
 		return fmt.Sprintf("%s: %v", c.Path, err)
 	}
-	after, err := lineCount(bytes.NewReader(c.New))
+	after, err := lineCount(c.New())
 	switch {
 	case err != nil:
 		return fmt.Sprintf("%s: %v", c.Path, err)
@@ -91,7 +106,10 @@ func (op Operation) String() string {
 
 // oldContent returns a reader of the old content, empty for a created file.
 func (c Change) oldContent() *io.SectionReader {
-	return io.NewSectionReader(bytes.NewReader(c.Old), 0, int64(len(c.Old)))
+	if c.Old == nil {
+		return io.NewSectionReader(strings.NewReader(""), 0, 0)
+	}
+	return io.NewSectionReader(c.Old, 0, c.Old.Size())
 }
 
 func lines(n int) string {
