@@ -1,6 +1,7 @@
 package mcpkit_test
 
 import (
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,6 +21,13 @@ type faulty struct{ *machine }
 // Invalid calls a tool with arguments that select nothing in the model's
 // files; the model stays as it is, and Check compares the disk with it.
 func (m *faulty) Invalid(rt *rapid.T) {
+	// A batch with valid actions before the invalid one must fail as a whole.
+	before := maps.Clone(m.files)
+	defer func() { m.files = before }()
+	var earlier []args
+	if rapid.Bool().Draw(rt, "in a batch") {
+		earlier, _ = m.collect(rt, rapid.IntRange(0, 2).Draw(rt, "earlier"), before)
+	}
 	path := m.path(rt)
 	content := m.files[path]
 	absent := rapid.StringN(1, 6, -1).Filter(func(s string) bool { return !strings.Contains(content, s) })
@@ -68,8 +76,18 @@ func (m *faulty) Invalid(rt *rapid.T) {
 		tool, a = "substitute", args{"object": args{"file": "*.none"}, "pattern": "a", "replacement": "x"}
 	case "a pattern object with another number of matches":
 		a = args{"object": args{"file": path, "pattern": "^", "expect": 99}}
+	case "a batch without actions":
+		tool, a, earlier = "batch", args{"actions": []args{}}, nil
+	case "an unknown action":
+		a = args{"object": args{"file": path}}
+		tool = rapid.SampledFrom([]string{"batch", "rename", ""}).Draw(rt, "tool")
+		earlier = append([]args{}, earlier...)
 	case "an insert into a missing file":
 		tool, a = "insert", args{"at": args{"file": "none/" + path, "at": "end"}, "text": "x"}
+	}
+	if earlier != nil {
+		a["action"] = tool
+		tool, a = "batch", args{"actions": append(earlier, a)}
 	}
 	m.refuse = false
 	calls := len(m.hook.outcomes)
@@ -88,4 +106,5 @@ var invalidKinds = []string{
 	"a copy of a match that is absent",
 	"a substitute without a match", "a substitute with another total", "a substitute with a broken pattern",
 	"a substitute in no file", "a pattern object with another number of matches",
+	"a batch without actions", "an unknown action",
 }
