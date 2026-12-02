@@ -9,7 +9,7 @@ import (
 )
 
 // Object selects text in one file: the whole file, each match of a text, or
-// the whole lines of a range.
+// the whole lines of a range or of a span of line numbers.
 type Object struct {
 	File string `json:"file" jsonschema:"path of the file, relative to the server's root"`
 	// Match is empty for a file object.
@@ -19,6 +19,8 @@ type Object struct {
 	// From and To are empty for every object but a range.
 	From string `json:"from,omitempty" jsonschema:"with to: select whole lines, from the one line that contains this text"`
 	To   string `json:"to,omitempty" jsonschema:"with from: the selection ends with the next line that contains this text"`
+	// Lines is nil for every object but a lines object.
+	Lines []int `json:"lines,omitempty" jsonschema:"select whole lines by number: the first and the last, counted from 1"`
 }
 
 // Span is a half-open range of bytes in a content.
@@ -28,7 +30,7 @@ type Span struct {
 
 // IsFile reports whether the object selects its whole file.
 func (o Object) IsFile() bool {
-	return o.Match == "" && o.From == "" && o.To == ""
+	return o.Match == "" && o.From == "" && o.To == "" && o.Lines == nil
 }
 
 // Spans returns the places that the object selects in content, in order.
@@ -40,13 +42,21 @@ func (o Object) Spans(content *io.SectionReader) ([]Span, error) {
 		return nil, errors.New("an object needs a file")
 	}
 	isRange := o.From != "" || o.To != ""
+	kinds := 0
+	for _, is := range []bool{o.Match != "", isRange, o.Lines != nil} {
+		if is {
+			kinds++
+		}
+	}
 	switch {
-	case o.Match != "" && isRange:
-		return nil, fmt.Errorf("%s: an object takes match, or from with to, not both", o.File)
+	case kinds > 1:
+		return nil, fmt.Errorf("%s: an object takes one of match, from with to, and lines", o.File)
 	case o.Expect != nil && o.Match == "":
 		return nil, fmt.Errorf("%s: expect needs a match", o.File)
 	case isRange:
-		return o.lines(content)
+		return o.between(content)
+	case o.Lines != nil:
+		return o.numbered(content)
 	case o.IsFile():
 		return []Span{{Start: 0, End: content.Size()}}, nil
 	}
@@ -57,9 +67,9 @@ func (o Object) Spans(content *io.SectionReader) ([]Span, error) {
 	return counted(o.File, content, o.Match, want)
 }
 
-// lines returns the whole lines of a range: from the line of the one match
+// between returns the whole lines of a range: from the line of the one match
 // of From through the line of the first match of To after it.
-func (o Object) lines(content *io.SectionReader) ([]Span, error) {
+func (o Object) between(content *io.SectionReader) ([]Span, error) {
 	if o.From == "" || o.To == "" {
 		return nil, fmt.Errorf("%s: a range needs from and to", o.File)
 	}
