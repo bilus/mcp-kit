@@ -1,6 +1,7 @@
 package mcpkit
 
 import (
+	"bytes"
 	"context"
 	"errors"
 
@@ -72,7 +73,7 @@ func apply(dir disk.Dir, changes []Change) error {
 		if c.New == nil {
 			err = dir.Remove(c.Path)
 		} else {
-			err = dir.Write(c.Path, c.New)
+			err = dir.Write(c.Path, bytes.NewReader(c.New))
 		}
 		if err != nil {
 			return err

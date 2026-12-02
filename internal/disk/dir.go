@@ -54,7 +54,7 @@ func (d Dir) Read(path string) ([]byte, bool, error) {
 
 // Write replaces the file's content in one rename, creating the file and its
 // directories when they are missing.
-func (d Dir) Write(path string, content []byte) error {
+func (d Dir) Write(path string, content io.Reader) error {
 	abs := d.abs(path)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return fmt.Errorf("write %s: %w", path, unwrapPath(err))
@@ -69,7 +69,7 @@ func (d Dir) Write(path string, content []byte) error {
 		return fmt.Errorf("write %s: %w", path, unwrapPath(err))
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(content)
+	_, err = io.Copy(tmp, content)
 	err = errors.Join(err, tmp.Chmod(mode), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), abs)
