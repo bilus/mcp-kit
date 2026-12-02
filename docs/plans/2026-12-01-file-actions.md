@@ -132,7 +132,7 @@ a failed write, the journal's fields.
 | The client does not support elicitation | Approve asks the user with an MCP elicitation, and not every client implements it | 1 with the SDK's client: settled, see Changes to the plan. 2 with Claude Code: open |
 | A model sends an object that mixes two kinds | One argument holds five kinds of object, told apart by their fields | 2 for file and match objects; the reviews at stages 12 and 17 repeat the trial for the later kinds |
 | An operation on several files is applied in part | Each file is written on its own, so `move`, `substitute` and `batch` have no single commit | 5 and 6: all changes are computed and given to the hooks before the first write, and a failed write restores the files already changed, as far as the file system allows |
-| A model takes a whole-line object for exact text | `match` selects exact text, `range` and `lines` select whole lines | 4 |
+| A model takes a whole-line object for exact text | `match` selects exact text, a range selects whole lines | 4: the trial after stage 12 showed it, and the schema names line ends in an anchor since step 12.10 |
 
 ## Why this order
 
@@ -152,7 +152,7 @@ regular expression in other commands).
 | 1 | A client changes a match or a whole file, and a hook refuses or approves it | 1, 7, 9, 10, 11, 12 | Core: one action through every process of the flow, with the approval risk. | 1-5 |
 | 2 | The user runs the server under Claude Code with a log and a journal | 13, 14 | Risk: only a real client shows whether the schema and the approval question work. | 6-7 |
 | 3 | A client changes a file that is larger than the memory at hand | 13, 15 | Architecture: every later action builds on Change, so its form changes before they exist. | 8-9 |
-| 4 | A client deletes text and inserts text, by range, lines and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 10-14 |
+| 4 | A client deletes text and inserts text, by range and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 10-14 |
 | 5 | A client moves and copies text and files | 4, 5 | Value: a model moves a block by naming two anchors, without sending the block's text. | 15-16 |
 | 6 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 17-19 |
 
@@ -333,6 +333,7 @@ stages 12 and 17 repeat that trial for the new tools.
 | 14.3 | Record the property tests' runs and the split of their stage | cleanup | 10 |
 | 14.4 | Take the lines object out of the tests | test | 45 |
 | 14.5 | Remove the lines object, since a model miscounts line numbers | feature | 70 |
+| 14.6 | Name the range alone as the whole-line object in the plan | cleanup | 5 |
 
 ### Stage 15
 
