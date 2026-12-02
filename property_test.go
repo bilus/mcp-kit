@@ -91,10 +91,7 @@ func (m *machine) DeleteFile(rt *rapid.T) {
 func (m *machine) DeleteLines(rt *rapid.T) {
 	path := m.path(rt)
 	content := m.files[path]
-	lines := strings.SplitAfter(content, "\n")
-	if lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
+	lines := wholeLines(content)
 	if len(lines) == 0 {
 		rt.Skip("the file has no line")
 	}
@@ -117,6 +114,44 @@ func (m *machine) DeleteLines(rt *rapid.T) {
 		}
 	}
 	m.apply(rt, "delete", args{"object": object}, path, &after)
+}
+
+// InsertLines adds a text at a boundary between two lines, which it names by
+// an end of the file or by an anchor in the line before or after.
+func (m *machine) InsertLines(rt *rapid.T) {
+	path := m.path(rt)
+	old := m.files[path]
+	lines := wholeLines(old)
+	boundary := rapid.IntRange(0, len(lines)).Draw(rt, "boundary")
+	at := len(strings.Join(lines[:boundary], ""))
+	text := content().Filter(func(s string) bool { return s != "" }).Draw(rt, "text")
+	inserted := strings.TrimSuffix(text, "\n") + "\n"
+	if at > 0 && old[at-1] != '\n' {
+		inserted = "\n" + inserted
+	}
+	var places []args
+	if boundary == 0 {
+		places = append(places, args{"file": path, "at": "start"})
+	}
+	if boundary == len(lines) {
+		places = append(places, args{"file": path, "at": "end"})
+	}
+	// An anchor names its line only when it occurs once in the file.
+	if boundary < len(lines) {
+		if anchor := part(rt, lines[boundary]); strings.Count(old, anchor) == 1 {
+			places = append(places, args{"file": path, "before": anchor})
+		}
+	}
+	if boundary > 0 {
+		if anchor := part(rt, lines[boundary-1]); strings.Count(old, anchor) == 1 {
+			places = append(places, args{"file": path, "after": anchor})
+		}
+	}
+	if len(places) == 0 {
+		rt.Skip("no anchor occurs once")
+	}
+	after := old[:at] + inserted + old[at:]
+	m.apply(rt, "insert", args{"at": rapid.SampledFrom(places).Draw(rt, "place"), "text": text}, path, &after)
 }
 
 // match returns a match object that expects the true number of matches,
@@ -153,6 +188,15 @@ func (m *machine) path(rt *rapid.T) string {
 	}
 	sort.Strings(paths)
 	return rapid.SampledFrom(paths).Draw(rt, "file")
+}
+
+// wholeLines splits the content into its lines with their line ends.
+func wholeLines(content string) []string {
+	lines := strings.SplitAfter(content, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
 }
 
 // part draws a text from inside the content, cut between two characters.
