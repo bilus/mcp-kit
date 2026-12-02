@@ -56,6 +56,7 @@ func New(root string, hooks ...Hook) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "mcp-kit", Version: "0.0.1"}, nil)
 	r := runner{dir: disk.Dir(root), hooks: hooks}
 	addChange(s, r)
+	addDelete(s, r)
 	return s
 }
 

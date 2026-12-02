@@ -9,7 +9,7 @@ import (
 )
 
 type changeArgs struct {
-	Object edit.Object `json:"object" jsonschema:"what to replace: a whole file, or a match of a text in it"`
+	Object edit.Object `json:"object" jsonschema:"what to replace: a whole file, a match of a text, or whole lines"`
 	Text   string      `json:"text" jsonschema:"the text that takes the object's place"`
 }
 
