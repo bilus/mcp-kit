@@ -131,7 +131,7 @@ a failed write, the journal's fields.
 | Risk | Why it is risky | Milestone |
 | --- | --- | --- |
 | The client does not support elicitation | Approve asks the user with an MCP elicitation, and not every client implements it | 1 with the SDK's client: settled, see Changes to the plan. 2 with Claude Code: open |
-| A model sends an object that mixes two kinds | One argument holds five kinds of object, told apart by their fields | 2 for file and match objects; the reviews at stages 12 and 16 repeat the trial for the later kinds |
+| A model sends an object that mixes two kinds | One argument holds five kinds of object, told apart by their fields | 2 for file and match objects; the reviews at stages 12 and 17 repeat the trial for the later kinds |
 | An operation on several files is applied in part | Each file is written on its own, so `move`, `substitute` and `batch` have no single commit | 5 and 6: all changes are computed and given to the hooks before the first write, and a failed write restores the files already changed, as far as the file system allows |
 | A model takes a whole-line object for exact text | `match` selects exact text, `range` and `lines` select whole lines | 4 |
 
@@ -153,9 +153,9 @@ regular expression in other commands).
 | 1 | A client changes a match or a whole file, and a hook refuses or approves it | 1, 7, 9, 10, 11, 12 | Core: one action through every process of the flow, with the approval risk. | 1-5 |
 | 2 | The user runs the server under Claude Code with a log and a journal | 13, 14 | Risk: only a real client shows whether the schema and the approval question work. | 6-7 |
 | 3 | A client changes a file that is larger than the memory at hand | 13, 15 | Architecture: every later action builds on Change, so its form changes before they exist. | 8-9 |
-| 4 | A client deletes text and inserts text, by range, lines and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 10-13 |
-| 5 | A client moves and copies text and files | 4, 5 | Value: a model moves a block by naming two anchors, without sending the block's text. | 14-15 |
-| 6 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 16-18 |
+| 4 | A client deletes text and inserts text, by range, lines and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 10-14 |
+| 5 | A client moves and copies text and files | 4, 5 | Value: a model moves a block by naming two anchors, without sending the block's text. | 15-16 |
+| 6 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 17-19 |
 
 Feature flag: none. A tool is registered in the stage that completes its
 action, so no client can reach an unfinished action.
@@ -176,20 +176,21 @@ action, so no client can reach an unfinished action.
 | 10 | feature | Add range and lines objects that select whole lines | Bottom up for delete, which mostly removes ranges. | |
 | 11 | feature | Add positions and the insert computation | Insert needs a place without text, a new kind beside objects. | |
 | 12 | feature | Register the delete and insert tools | Glue for stages 10 and 11. | yes |
-| 13 | test | Add property tests: random valid and invalid actions against a model of the files | The three tools exist, and every later action joins the same state machine. | |
-| 14 | feature | Add move and copy computations for text and for whole files | They need the objects of stages 2 and 10 and the positions of stage 11. | |
-| 15 | feature | Register the move and copy tools with restore on a failed write | Glue, and the first operation that writes two files. | |
-| 16 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
-| 17 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
-| 18 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
+| 13 | test | Add property tests: random valid actions against a model of the files, with hooks and journal | The three tools exist, and every later action joins the same state machine. | |
+| 14 | test | Add property tests for invalid actions and for spans at chunk borders | Stage 13 reached 379 lines with its seventh step. | |
+| 15 | feature | Add move and copy computations for text and for whole files | They need the objects of stages 2 and 10 and the positions of stage 11. | |
+| 16 | feature | Register the move and copy tools with restore on a failed write | Glue, and the first operation that writes two files. | |
+| 17 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
+| 18 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
+| 19 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
 
-Reductions taken: none. Until stage 15 every registered tool changes one
+Reductions taken: none. Until stage 16 every registered tool changes one
 file per operation, so no restore is needed before it.
 
 The review after stage 7 runs the command under Claude Code (`claude -p`
 with the server in its MCP configuration) and records how the model filled
 the arguments and whether the approval question appeared. The reviews after
-stages 12 and 16 repeat that trial for the new tools.
+stages 12 and 17 repeat that trial for the new tools.
 
 ## Steps
 
@@ -317,57 +318,63 @@ stages 12 and 16 repeat that trial for the new tools.
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
 | 13.1 | Add rapid as a dependency of the tests | infrastructure | 5 |
-| 13.2 | Add a state machine that changes whole files and compares the disk with a model | test | 95 |
-| 13.3 | Add actions that change and delete each match of a text | test | 60 |
-| 13.4 | Add an action that deletes lines, by numbers or by a range derived from them | test | 90 |
-| 13.5 | Add an action that inserts lines at a boundary, by an end or an anchor | test | 70 |
-| 13.6 | Check each hook's view: the old and new contents, a refusal and one After per call | test | 80 |
-| 13.7 | Check that the journal replays forwards to the final files and backwards to the first | test | 90 |
-| 13.8 | Add invalid actions, which must fail and change no file | test | 90 |
-| 13.9 | Compare Object.Spans with a search in memory around the chunk's border | test | 70 |
+| 13.2 | Add a state machine that changes whole files and compares the disk with a model | test | 100 |
+| 13.3 | Add actions that change and delete each match of a text, and delete a file | test | 55 |
+| 13.4 | Add an action that deletes lines, by numbers or by a range derived from them | test | 35 |
+| 13.5 | Add an action that inserts lines at a boundary, by an end or an anchor | test | 50 |
+| 13.6 | Check each hook's view: the old and new contents, a refusal and one After per call | test | 55 |
+| 13.7 | Check that the journal replays forwards to the final files and backwards to the first | test | 85 |
 
 ### Stage 14
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 14.1 | Add the copy computation from an object to a position | feature | 50 |
-| 14.2 | Add the move computation, with one change when both are in one file | feature | 70 |
-| 14.3 | Add move and copy of a whole file to a path | feature | 50 |
-| 14.4 | Test move and copy inside one file, across files and for whole files | test | 100 |
+| 14.1 | Add invalid actions, which must fail and change no file | test | 75 |
+| 14.2 | Compare Object.Spans with a search in memory around the chunk's border | test | 55 |
+| 14.3 | Record the property tests' runs and the split of their stage | cleanup | 10 |
 
 ### Stage 15
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 15.1 | Make apply restore changed, created and removed files when a later write fails | feature | 60 |
-| 15.2 | Test the restore with a destination that cannot be written | test | 50 |
-| 15.3 | Register the move and copy tools and document them | feature | 80 |
-| 15.4 | Unskip the move and copy acceptance tests | test | 5 |
+| 15.1 | Add the copy computation from an object to a position | feature | 50 |
+| 15.2 | Add the move computation, with one change when both are in one file | feature | 70 |
+| 15.3 | Add move and copy of a whole file to a path | feature | 50 |
+| 15.4 | Test move and copy inside one file, across files and for whole files | test | 100 |
 
 ### Stage 16
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 16.1 | Add the pattern object for matches of a regular expression | feature | 50 |
-| 16.2 | Add the substitute computation over the files that a glob matches | feature | 70 |
-| 16.3 | Test substitute with groups, an expected total and a glob that matches no file | test | 90 |
-| 16.4 | Register and document the substitute tool, and unskip its acceptance test | feature | 70 |
+| 16.1 | Make apply restore changed, created and removed files when a later write fails | feature | 60 |
+| 16.2 | Test the restore with a destination that cannot be written | test | 50 |
+| 16.3 | Register the move and copy tools and document them | feature | 80 |
+| 16.4 | Unskip the move and copy acceptance tests | test | 5 |
 
 ### Stage 17
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 17.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
-| 17.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
-| 17.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
-| 17.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+| 17.1 | Add the pattern object for matches of a regular expression | feature | 50 |
+| 17.2 | Add the substitute computation over the files that a glob matches | feature | 70 |
+| 17.3 | Test substitute with groups, an expected total and a glob that matches no file | test | 90 |
+| 17.4 | Register and document the substitute tool, and unskip its acceptance test | feature | 70 |
 
 ### Stage 18
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 18.1 | Move each action's computation into a file of its own | refactor | 100 |
-| 18.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
+| 18.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
+| 18.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
+| 18.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
+| 18.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+
+### Stage 19
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 19.1 | Move each action's computation into a file of its own | refactor | 100 |
+| 19.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
 
 ## Changes to the plan
 
@@ -382,7 +389,7 @@ stages 12 and 16 repeat that trial for the new tools.
 - Stages 10 to 12: with edits, delete and insert need no computation in `internal/edit`; each tool builds its edits from spans or from a position's offset, so the plan's delete and insert computations are part of the tools' steps. In a range, `from` must occur once, and `to` is its first occurrence after `from`. `insert` refuses a missing file and an empty text, and it adds a line end where the text would join a line.
 - Stage 12 opens with a fix: since stage 9 the tool's answer was computed after the old contents closed, so it held a read error in place of the line counts. No test read the answer of `change`; TestChange_AnswersWithTheLineCounts does now.
 - Trial of 2026-12-02 after stage 12, Claude Code 2.1.273 with Haiku and the three tools alone. Run 1 (five tasks that named the anchors): all five calls had valid arguments. `delete` with `from` and `to: "}"` ended at the inner loop's brace and left a stray `}`; `insert` at the end left a last line without a line end. Steps 12.9 and 12.10 answer both. Run 2 (the file's text in the prompt, "remove the whole Debug function"): the model chose `lines: [11, 16]` for lines 16 to 21 and broke the file; the insert at the end was correct. The risk "A model takes a whole-line object for exact text" stays open in a new form: a model miscounts line numbers.
-- 2026-12-02, on the user's request: stage 13 adds property tests with `pgregory.net/rapid` (v1.3.0, from the local module cache). A state machine keeps a model of the files; each action picks an effect on the model first and derives the tool's arguments from it, with contents of arbitrary Unicode text. The properties: the disk equals the model after every valid action; an invalid action fails and changes no file; a hook sees the old and the new content, a refusal changes no file, and each call gives one After; the journal replays forwards and backwards; `Object.Spans` equals a search in memory. The former stages 13 to 17 are now 14 to 18. `move`, `copy` and `batch` join the machine in their own stages, with the properties: a failed batch changes no file, a valid batch equals its actions in sequence, and move equals copy plus delete.
+- 2026-12-02, on the user's request: stage 13 adds property tests with `pgregory.net/rapid` (v1.3.0, from the local module cache). A state machine keeps a model of the files; each action picks an effect on the model first and derives the tool's arguments from it, with contents of arbitrary Unicode text. The properties: the disk equals the model after every valid action; an invalid action fails and changes no file; a hook sees the old and the new content, a refusal changes no file, and each call gives one After; the journal replays forwards and backwards; `Object.Spans` equals a search in memory. The property tests reached 483 lines, so they are stages 13 and 14, and the former stages 13 to 17 are now 15 to 19. Run of 2026-12-02 with `-rapid.checks=3000`: the three properties pass. Two planted defects at a chunk border and one in a range's end each made a property fail. The properties found no defect in the server. `move`, `copy` and `batch` join the machine in their own stages, with the properties: a failed batch changes no file, a valid batch equals its actions in sequence, and move equals copy plus delete.
 
 ## Follow-ups
 
