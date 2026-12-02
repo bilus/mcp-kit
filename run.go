@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -71,20 +72,33 @@ func (r runner) before(ctx context.Context, op Operation) error {
 	return nil
 }
 
-// apply writes each change to its file.
+// apply writes each change to its file. When a write fails, it puts the
+// files that it has changed back, so the operation changes all files or none.
 func apply(dir disk.Dir, changes []Change) error {
-	for _, c := range changes {
+	for i, c := range changes {
 		var err error
 		if c.Removed {
 			err = dir.Remove(c.Path)
 		} else {
 			err = dir.Write(c.Path, c.New())
 		}
-		if err != nil {
-			return err
+		if err == nil {
+			continue
 		}
+		for _, done := range slices.Backward(changes[:i]) {
+			err = errors.Join(err, restore(dir, done))
+		}
+		return err
 	}
 	return nil
+}
+
+// restore gives the file the content that it had before the change.
+func restore(dir disk.Dir, c Change) error {
+	if c.Old == nil {
+		return dir.Remove(c.Path)
+	}
+	return dir.Write(c.Path, c.oldContent())
 }
 
 // contents opens the files of one operation and closes them together.
