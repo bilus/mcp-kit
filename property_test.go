@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -349,17 +350,30 @@ func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *st
 	m.applyAll(rt, tool, a, map[string]*string{path: after})
 }
 
-// applyAll calls the tool and gives the model each file's content after it;
-// nil stands for a removed file. The call must succeed, unless the hook
-// refuses it, and then the model stays as it is.
+// applyAll gives the model each file's content after the action; nil stands
+// for a removed file. Then it calls the tool.
 func (m *machine) applyAll(rt *rapid.T, tool string, a args, after map[string]*string) {
-	want := map[string]view{}
+	before := maps.Clone(m.files)
 	for path, content := range after {
-		v := view{path: path, removed: content == nil}
-		v.old, v.existed = m.files[path]
-		if content != nil {
-			v.new = *content
+		if content == nil {
+			delete(m.files, path)
+			continue
 		}
+		m.files[path] = *content
+	}
+	m.run(rt, tool, a, before, slices.Collect(maps.Keys(after)))
+}
+
+// run calls the tool for an action that led from the files before to the
+// model's files and changed the touched paths. The call must succeed, unless
+// the hook refuses it, and then the model returns to the files before.
+func (m *machine) run(rt *rapid.T, tool string, a args, before map[string]string, touched []string) {
+	want := map[string]view{}
+	for _, path := range touched {
+		v := view{path: path}
+		v.old, v.existed = before[path]
+		after, exists := m.files[path]
+		v.new, v.removed = after, !exists
 		want[path] = v
 	}
 	m.refuse = rapid.IntRange(0, 7).Draw(rt, "refuse") == 0
@@ -370,18 +384,11 @@ func (m *machine) applyAll(rt *rapid.T, tool string, a args, after map[string]*s
 	}
 	switch {
 	case m.refuse && failed && strings.Contains(text, "refused by the test") && m.hook.outcomes[calls] != nil:
-		return
+		m.files = before
 	case m.refuse || failed || m.hook.outcomes[calls] != nil:
 		rt.Fatalf("%s %v with refuse %v: got %q, failed %v, outcome %v", tool, a, m.refuse, text, failed, m.hook.outcomes[calls])
 	case !reflect.DeepEqual(m.seen, want):
 		rt.Fatalf("the hook saw %+v for %s %v, want %+v", m.seen, tool, a, want)
-	}
-	for path, content := range after {
-		if content == nil {
-			delete(m.files, path)
-			continue
-		}
-		m.files[path] = *content
 	}
 }
 
