@@ -63,3 +63,11 @@ func TestChange_New(t *testing.T) {
 		t.Error("edits that overlap gave a content")
 	}
 }
+
+func TestChange_AnswersWithTheLineCounts(t *testing.T) {
+	root := module(t, args{"a.txt": poem})
+	text, failed := call(t, connect(t, root, nil), "change", args{"object": args{"file": "a.txt", "match": "two\n"}, "text": ""})
+	if failed || text != "a.txt: 4 lines, now 3" {
+		t.Errorf("got %q, failed %v", text, failed)
+	}
+}

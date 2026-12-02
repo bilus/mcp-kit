@@ -21,7 +21,7 @@ type runner struct {
 // computes from the tool's arguments.
 func handler[In any](r runner, action string, resolve func(In, *contents) ([]Change, error)) mcp.ToolHandlerFor[In, any] {
 	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		op, err := r.run(ctx, action, req.Params.InputResponses, func(open *contents) ([]Change, error) { return resolve(in, open) })
+		text, err := r.run(ctx, action, req.Params.InputResponses, func(open *contents) ([]Change, error) { return resolve(in, open) })
 		var question *unanswered
 		switch {
 		case errors.As(err, &question):
@@ -29,14 +29,14 @@ func handler[In any](r runner, action string, resolve func(In, *contents) ([]Cha
 		case err != nil:
 			return nil, nil, err
 		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: op.String()}}}, nil, nil
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 	}
 }
 
 // run resolves an action's changes, asks the hooks, writes the files and
-// tells the hooks the outcome. It returns the first error; no file changes
-// when resolve or a hook returns one.
-func (r runner) run(ctx context.Context, action string, answers mcp.InputResponseMap, resolve func(*contents) ([]Change, error)) (Operation, error) {
+// tells the hooks the outcome. It returns the operation's description, or
+// the first error; no file changes when resolve or a hook returns one.
+func (r runner) run(ctx context.Context, action string, answers mcp.InputResponseMap, resolve func(*contents) ([]Change, error)) (string, error) {
 	// The hooks read the old contents until the last After returns.
 	open := &contents{dir: r.dir}
 	defer open.close()
@@ -48,8 +48,10 @@ func (r runner) run(ctx context.Context, action string, answers mcp.InputRespons
 	// An open question is no outcome: the client calls again with the answer.
 	var question *unanswered
 	if errors.As(err, &question) {
-		return op, err
+		return "", err
 	}
+	// The description reads the old contents, which close with this call.
+	text := op.String()
 	if err == nil {
 		err = apply(r.dir, changes)
 	}
@@ -57,7 +59,7 @@ func (r runner) run(ctx context.Context, action string, answers mcp.InputRespons
 	for _, h := range r.hooks {
 		h.After(ctx, op, err)
 	}
-	return op, err
+	return text, err
 }
 
 func (r runner) before(ctx context.Context, op Operation) error {
