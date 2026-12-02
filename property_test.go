@@ -38,8 +38,8 @@ type machine struct {
 	hook  *spy
 	// refuse makes the hook refuse the next operation.
 	refuse bool
-	// seen is the change that the hook got in its last Before.
-	seen view
+	// seen holds the changes that the hook got in its last Before, by path.
+	seen map[string]view
 	// first holds the files before any action, and journal every applied one.
 	first   map[string]string
 	journal bytes.Buffer
@@ -63,10 +63,13 @@ func newMachine(t *testing.T, rt *rapid.T) *machine {
 		if m.refuse {
 			return errors.New("refused by the test")
 		}
-		c := op.Changes[0]
-		m.seen = view{path: c.Path, existed: c.Old != nil, removed: c.Removed, new: read(t, c.New())}
-		if c.Old != nil {
-			m.seen.old = read(t, io.NewSectionReader(c.Old, 0, c.Old.Size()))
+		m.seen = map[string]view{}
+		for _, c := range op.Changes {
+			v := view{path: c.Path, existed: c.Old != nil, removed: c.Removed, new: read(t, c.New())}
+			if c.Old != nil {
+				v.old = read(t, io.NewSectionReader(c.Old, 0, c.Old.Size()))
+			}
+			m.seen[c.Path] = v
 		}
 		return nil
 	}
@@ -130,6 +133,14 @@ func (m *machine) DeleteFile(rt *rapid.T) {
 // anchors in its first and last line.
 func (m *machine) DeleteLines(rt *rapid.T) {
 	path := m.path(rt)
+	object, start, end := m.lineRange(rt, path)
+	after := m.files[path][:start] + m.files[path][end:]
+	m.apply(rt, "delete", args{"object": object}, path, &after)
+}
+
+// lineRange draws a span of whole lines of the file, and returns a range
+// object that names it with the span's first and last byte offsets.
+func (m *machine) lineRange(rt *rapid.T, path string) (args, int, int) {
 	content := m.files[path]
 	lines := wholeLines(content)
 	if len(lines) == 0 {
@@ -140,7 +151,6 @@ func (m *machine) DeleteLines(rt *rapid.T) {
 	start := len(strings.Join(lines[:first], ""))
 	lastStart := len(strings.Join(lines[:last], ""))
 	end := lastStart + len(lines[last])
-	after := content[:start] + content[end:]
 	from, to := part(rt, strings.TrimSuffix(lines[first], "\n")), part(rt, lines[last])
 	// The anchors name these lines only when from occurs once and the
 	// first to after it ends in the last line.
@@ -150,7 +160,7 @@ func (m *machine) DeleteLines(rt *rapid.T) {
 	if strings.Count(content, from) != 1 || toAt < 0 || toEnd <= lastStart || toEnd > end {
 		rt.Skip("no anchors name these lines")
 	}
-	m.apply(rt, "delete", args{"object": args{"file": path, "from": from, "to": to}}, path, &after)
+	return args{"file": path, "from": from, "to": to}, start, end
 }
 
 // InsertLines adds a text at a boundary between two lines, which it names by
@@ -158,14 +168,22 @@ func (m *machine) DeleteLines(rt *rapid.T) {
 func (m *machine) InsertLines(rt *rapid.T) {
 	path := m.path(rt)
 	old := m.files[path]
-	lines := wholeLines(old)
-	boundary := rapid.IntRange(0, len(lines)).Draw(rt, "boundary")
-	at := len(strings.Join(lines[:boundary], ""))
+	place, at := m.place(rt, path)
 	text := content().Filter(func(s string) bool { return s != "" }).Draw(rt, "text")
 	inserted := strings.TrimSuffix(text, "\n") + "\n"
 	if at > 0 && old[at-1] != '\n' {
 		inserted = "\n" + inserted
 	}
+	after := old[:at] + inserted + old[at:]
+	m.apply(rt, "insert", args{"at": place, "text": text}, path, &after)
+}
+
+// place draws a boundary between two lines of the file, and returns a
+// position that names it with the boundary's byte offset.
+func (m *machine) place(rt *rapid.T, path string) (args, int) {
+	old := m.files[path]
+	lines := wholeLines(old)
+	boundary := rapid.IntRange(0, len(lines)).Draw(rt, "boundary")
 	var places []args
 	if boundary == 0 {
 		places = append(places, args{"file": path, "at": "start"})
@@ -187,8 +205,7 @@ func (m *machine) InsertLines(rt *rapid.T) {
 	if len(places) == 0 {
 		rt.Skip("no anchor occurs once")
 	}
-	after := old[:at] + inserted + old[at:]
-	m.apply(rt, "insert", args{"at": rapid.SampledFrom(places).Draw(rt, "place"), "text": text}, path, &after)
+	return rapid.SampledFrom(places).Draw(rt, "place"), len(strings.Join(lines[:boundary], ""))
 }
 
 // match returns a match object that expects the true number of matches,
@@ -201,14 +218,23 @@ func (m *machine) match(rt *rapid.T, path, text string) args {
 	return object
 }
 
-// apply calls the tool and gives the model the file's content after it; nil
-// stands for a removed file. The call must succeed, unless the hook refuses
-// it, and then the model stays as it is.
+// apply runs applyAll for an action that changes one file.
 func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *string) {
-	want := view{path: path, removed: after == nil}
-	want.old, want.existed = m.files[path]
-	if after != nil {
-		want.new = *after
+	m.applyAll(rt, tool, a, map[string]*string{path: after})
+}
+
+// applyAll calls the tool and gives the model each file's content after it;
+// nil stands for a removed file. The call must succeed, unless the hook
+// refuses it, and then the model stays as it is.
+func (m *machine) applyAll(rt *rapid.T, tool string, a args, after map[string]*string) {
+	want := map[string]view{}
+	for path, content := range after {
+		v := view{path: path, removed: content == nil}
+		v.old, v.existed = m.files[path]
+		if content != nil {
+			v.new = *content
+		}
+		want[path] = v
 	}
 	m.refuse = rapid.IntRange(0, 7).Draw(rt, "refuse") == 0
 	calls := len(m.hook.outcomes)
@@ -221,14 +247,16 @@ func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *st
 		return
 	case m.refuse || failed || m.hook.outcomes[calls] != nil:
 		rt.Fatalf("%s %v with refuse %v: got %q, failed %v, outcome %v", tool, a, m.refuse, text, failed, m.hook.outcomes[calls])
-	case m.seen != want:
+	case !reflect.DeepEqual(m.seen, want):
 		rt.Fatalf("the hook saw %+v for %s %v, want %+v", m.seen, tool, a, want)
 	}
-	if after == nil {
-		delete(m.files, path)
-		return
+	for path, content := range after {
+		if content == nil {
+			delete(m.files, path)
+			continue
+		}
+		m.files[path] = *content
 	}
-	m.files[path] = *after
 }
 
 // path draws one of the model's files.
