@@ -21,11 +21,25 @@ func addCopy(s *mcp.Server, r runner) {
 		Name:        "copy",
 		Description: "Insert a copy of an object at a place of an existing file, on lines of its own, or create a file from it.",
 	}
-	mcp.AddTool(s, tool, handler(r, tool.Name, transferArgs.resolve))
+	mcp.AddTool(s, tool, handler(r, tool.Name, func(a transferArgs, open *contents) ([]Change, error) {
+		return a.resolve(open, false)
+	}))
 }
 
-// resolve returns the change that puts a copy of the object at the destination.
-func (a transferArgs) resolve(open *contents) ([]Change, error) {
+func addMove(s *mcp.Server, r runner) {
+	tool := &mcp.Tool{
+		Name:        "move",
+		Description: "Take an object out of its file and insert it at a place of an existing file, on lines of its own, or create a file from it. A file object with a file's path alone renames the file.",
+	}
+	mcp.AddTool(s, tool, handler(r, tool.Name, func(a transferArgs, open *contents) ([]Change, error) {
+		return a.resolve(open, true)
+	}))
+}
+
+// resolve returns the changes that put a copy of the object at the
+// destination and, for a move, take the object out of its source. The
+// destination's change comes first, so a failed second write loses no text.
+func (a transferArgs) resolve(open *contents, move bool) ([]Change, error) {
 	if a.To.File == "" {
 		return nil, errors.New("a destination needs a file")
 	}
@@ -44,10 +58,13 @@ func (a transferArgs) resolve(open *contents) ([]Change, error) {
 	if len(spans) != 1 {
 		return nil, fmt.Errorf("%s: %d matches cannot go to one destination", a.Object.File, len(spans))
 	}
-	taken := io.NewSectionReader(source.Old, spans[0].Start, spans[0].End-spans[0].Start)
+	span := spans[0]
+	taken := io.NewSectionReader(source.Old, span.Start, span.End-span.Start)
+	source.Edits, source.Removed = []Edit{{Start: span.Start, End: span.End}}, a.Object.IsFile()
 	target := Change{Path: a.To.File, Old: source.Old}
 	// Two spellings of one path must not become two changes of one file.
-	if path.Clean(a.To.File) != path.Clean(a.Object.File) {
+	same := path.Clean(a.To.File) == path.Clean(a.Object.File)
+	if !same {
 		if target.Old, err = open.old(a.To.File); err != nil {
 			return nil, err
 		}
@@ -57,7 +74,7 @@ func (a transferArgs) resolve(open *contents) ([]Change, error) {
 		return nil, fmt.Errorf("%s: the file exists; name a place in it with before, after or at", a.To.File)
 	case a.To.IsFile():
 		target.Edits = []Edit{{Source: taken}}
-		return []Change{target}, nil
+		return transferred(target, source, move && !same), nil
 	case target.Old == nil:
 		return nil, fmt.Errorf("%s: no such file", a.To.File)
 	}
@@ -65,10 +82,36 @@ func (a transferArgs) resolve(open *contents) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if target.Edits, err = onLines(target.oldContent(), at, at, taken); err != nil {
+	inOneFile := move && same
+	switch {
+	case inOneFile && a.Object.IsFile():
+		return nil, fmt.Errorf("%s: a file cannot move into itself", a.To.File)
+	case inOneFile && at > span.Start && at < span.End:
+		return nil, fmt.Errorf("%s: the destination lies inside the object", a.To.File)
+	}
+	// After a move, the text before the object stands before a place at its end.
+	after := at
+	if inOneFile && at == span.End {
+		after = span.Start
+	}
+	if target.Edits, err = onLines(target.oldContent(), at, after, taken); err != nil {
 		return nil, err
 	}
-	return []Change{target}, nil
+	if inOneFile && at <= span.Start {
+		target.Edits = append(target.Edits, source.Edits...)
+	} else if inOneFile {
+		target.Edits = append(source.Edits, target.Edits...)
+	}
+	return transferred(target, source, move && !same), nil
+}
+
+// transferred returns the destination's change, followed by the source's
+// change when the object leaves another file.
+func transferred(target, source Change, leaves bool) []Change {
+	if leaves {
+		return []Change{target, source}
+	}
+	return []Change{target}
 }
 
 // onLines returns the edits that insert the taken content at the offset at,
