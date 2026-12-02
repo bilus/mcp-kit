@@ -2,6 +2,7 @@ package mcpkit_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -34,7 +35,8 @@ func replay(files map[string]string, journal string, backwards bool) (map[string
 		if line == "" {
 			continue
 		}
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+		err := json.Unmarshal([]byte(line), &entry)
+		if err != nil {
 			return nil, err
 		}
 		for _, c := range entry.Changes {
@@ -42,15 +44,17 @@ func replay(files map[string]string, journal string, backwards bool) (map[string
 				delete(files, c.Path)
 				continue
 			}
-			files[c.Path] = rewrite(files[c.Path], c.Edits, backwards)
+			if files[c.Path], err = rewrite(files[c.Path], c.Edits, backwards); err != nil {
+				return nil, fmt.Errorf("%s: %w", c.Path, err)
+			}
 		}
 	}
 	return files, nil
 }
 
 // rewrite applies the edits to the old content, or with backwards takes them
-// out of the new content.
-func rewrite(content string, edits []journalEdit, backwards bool) string {
+// out of the new content. An edit must hold the text that its span removes.
+func rewrite(content string, edits []journalEdit, backwards bool) (string, error) {
 	var out strings.Builder
 	at, shift := 0, 0
 	for _, e := range edits {
@@ -59,9 +63,12 @@ func rewrite(content string, edits []journalEdit, backwards bool) string {
 			// The edits before this one moved its place in the new content.
 			start, removed, added = e.Start+shift, e.New, e.Old
 		}
+		if end := start + len(removed); e.End-e.Start != len(e.Old) || start < at || end > len(content) || content[start:end] != removed {
+			return "", fmt.Errorf("the edit of bytes %d to %d does not remove %q", e.Start, e.End, removed)
+		}
 		out.WriteString(content[at:start] + added)
 		at = start + len(removed)
 		shift += len(e.New) - len(e.Old)
 	}
-	return out.String() + content[at:]
+	return out.String() + content[at:], nil
 }
