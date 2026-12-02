@@ -17,7 +17,7 @@ mcp-kit -root /path/to/project -journal /path/to/journal.jsonl -approve
 | Flag | Meaning |
 | --- | --- |
 | `-root` | Directory that the actions' paths are relative to. Default: the working directory. |
-| `-journal` | File that gets one JSON line per applied operation, with each file's content before and after. |
+| `-journal` | File that gets one JSON line per applied operation, with each file's edits: the offsets, the removed text and the inserted text. |
 | `-approve` | Ask the user before each operation. |
 
 The command logs one line per operation to stderr.

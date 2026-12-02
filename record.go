@@ -1,6 +1,7 @@
 package mcpkit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -10,8 +11,8 @@ import (
 
 // Record returns a hook that appends one JSON line per applied operation to w.
 //
-// A line holds the time, the action, and each file's path with its content
-// before and after; the content is null for a file that did not exist then.
+// A line holds the time, the action, and each file's path with its edits:
+// the offsets in the old content, the removed text and the inserted text.
 func Record(w io.Writer) Hook { return &recordHook{w: w} }
 
 type recordHook struct {
@@ -27,9 +28,17 @@ type journalEntry struct {
 }
 
 type journalChange struct {
-	Path string  `json:"path"`
-	Old  *string `json:"old"`
-	New  *string `json:"new"`
+	Path    string        `json:"path"`
+	Created bool          `json:"created,omitempty"`
+	Removed bool          `json:"removed,omitempty"`
+	Edits   []journalEdit `json:"edits"`
+}
+
+type journalEdit struct {
+	Start int64  `json:"start"`
+	End   int64  `json:"end"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
 }
 
 func (*recordHook) Before(context.Context, Operation) error { return nil }
@@ -40,7 +49,11 @@ func (h *recordHook) After(_ context.Context, op Operation, err error) {
 	}
 	entry := journalEntry{Time: time.Now().UTC(), Action: op.Action, Changes: make([]journalChange, len(op.Changes))}
 	for i, c := range op.Changes {
-		entry.Changes[i] = journalChange{Path: c.Path, Old: text(c.Old), New: text(c.New)}
+		edits, err := journalEdits(c)
+		if err != nil {
+			return
+		}
+		entry.Changes[i] = journalChange{Path: c.Path, Created: c.Old == nil, Removed: c.New == nil, Edits: edits}
 	}
 	line, err := json.Marshal(entry)
 	if err != nil {
@@ -52,11 +65,15 @@ func (h *recordHook) After(_ context.Context, op Operation, err error) {
 	_, _ = h.w.Write(append(line, '\n'))
 }
 
-// text returns the content as a string, and nil for no file.
-func text(content []byte) *string {
-	if content == nil {
-		return nil
+// journalEdits returns the change's edits with the text that each one removes.
+func journalEdits(c Change) ([]journalEdit, error) {
+	edits := make([]journalEdit, len(c.Edits))
+	for i, e := range c.Edits {
+		removed, err := io.ReadAll(io.NewSectionReader(bytes.NewReader(c.Old), e.Start, e.End-e.Start))
+		if err != nil {
+			return nil, err
+		}
+		edits[i] = journalEdit{Start: e.Start, End: e.End, Old: string(removed), New: e.Text}
 	}
-	s := string(content)
-	return &s
+	return edits, nil
 }

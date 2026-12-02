@@ -3,6 +3,7 @@ package mcpkit_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 	mcpkit "github.com/bilus/mcp-kit"
 )
 
-func TestRecord_EntryHoldsEachFilesContentBeforeAndAfter(t *testing.T) {
+func TestRecord_EntryHoldsEachFilesEdits(t *testing.T) {
 	root := module(t, args{"a.txt": "one\n"})
 	var journal bytes.Buffer
 	cs := connect(t, root, nil, mcpkit.Record(&journal))
@@ -23,21 +24,21 @@ func TestRecord_EntryHoldsEachFilesContentBeforeAndAfter(t *testing.T) {
 			Time    string
 			Action  string
 			Changes []struct {
-				Path     string
-				Old, New *string
+				Path    string
+				Created bool
+				Edits   []struct {
+					Start, End int64
+					Old, New   string
+				}
 			}
 		}
 		if err := json.Unmarshal([]byte(line), &entry); err != nil || entry.Time == "" || len(entry.Changes) != 1 {
 			t.Fatalf("the line %s is no entry with one change: %v", line, err)
 		}
 		c := entry.Changes[0]
-		old := "none"
-		if c.Old != nil {
-			old = *c.Old
-		}
-		got = append(got, entry.Action+" "+c.Path+" "+old+"->"+*c.New)
+		got = append(got, fmt.Sprintf("%s %s created=%v %+v", entry.Action, c.Path, c.Created, c.Edits))
 	}
-	want := "change new.txt none->x\n|change a.txt one\n->1\n"
+	want := "change new.txt created=true [{Start:0 End:0 Old: New:x\n}]|change a.txt created=false [{Start:0 End:3 Old:one New:1}]"
 	if strings.Join(got, "|") != want {
 		t.Errorf("the journal holds %q, want %q", strings.Join(got, "|"), want)
 	}
