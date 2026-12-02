@@ -1,9 +1,11 @@
 package mcpkit_test
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +40,9 @@ type machine struct {
 	refuse bool
 	// seen is the change that the hook got in its last Before.
 	seen view
+	// first holds the files before any action, and journal every applied one.
+	first   map[string]string
+	journal bytes.Buffer
 }
 
 // view is one change as a hook reads it.
@@ -53,7 +58,7 @@ func newMachine(t *testing.T, rt *rapid.T) *machine {
 	for path, text := range files {
 		written[path] = text
 	}
-	m := &machine{t: t, root: module(t, written), files: files, hook: &spy{}}
+	m := &machine{t: t, root: module(t, written), files: files, hook: &spy{}, first: maps.Clone(files)}
 	m.hook.before = func(op mcpkit.Operation) error {
 		if m.refuse {
 			return errors.New("refused by the test")
@@ -65,7 +70,7 @@ func newMachine(t *testing.T, rt *rapid.T) *machine {
 		}
 		return nil
 	}
-	m.cs = connect(t, m.root, nil, m.hook)
+	m.cs = connect(t, m.root, nil, m.hook, mcpkit.Record(&m.journal))
 	return m
 }
 
@@ -86,6 +91,13 @@ func (m *machine) Check(rt *rapid.T) {
 	}
 	if !reflect.DeepEqual(got, m.files) {
 		rt.Fatalf("the root holds %q, want %q", got, m.files)
+	}
+	// The journal alone leads from the first files to the last and back.
+	if last, err := replay(m.first, m.journal.String(), false); err != nil || !reflect.DeepEqual(last, m.files) {
+		rt.Fatalf("the journal replays to %q (error %v), want %q\n%s", last, err, m.files, m.journal.String())
+	}
+	if first, err := replay(m.files, m.journal.String(), true); err != nil || !reflect.DeepEqual(first, m.first) {
+		rt.Fatalf("the journal replays backwards to %q (error %v), want %q\n%s", first, err, m.first, m.journal.String())
 	}
 }
 
