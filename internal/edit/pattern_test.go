@@ -23,6 +23,7 @@ func TestSubstitute(t *testing.T) {
 			want: subs{{edit.Span{0, 0}, "# "}, {edit.Span{2, 2}, "# "}, {edit.Span{3, 3}, "# "}}},
 		{name: "the end of a line lies before its line end", content: "a\r\nb\n", pattern: `$`, replacement: ";",
 			want: subs{{edit.Span{1, 1}, ";"}, {edit.Span{4, 4}, ";"}}},
+		{name: "a carriage return alone ends no line", content: "a\r", pattern: `$`, replacement: ";", want: subs{{edit.Span{2, 2}, ";"}}},
 		{name: "no match across a line end", content: "a\nb\n", pattern: `a\s*b`},
 		{name: "no line in an empty content", content: "", pattern: `^`},
 		{name: "a pattern with an error", content: "a", pattern: `(a`, err: "pattern: error parsing regexp: missing closing ): `(a`"},

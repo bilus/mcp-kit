@@ -32,7 +32,10 @@ func Substitute(content io.Reader, pattern, replacement string) ([]Substitution,
 		if err != nil && err != io.EOF {
 			return nil, err
 		}
-		text := bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r"))
+		text := line
+		if cut, ok := bytes.CutSuffix(line, []byte("\n")); ok {
+			text = bytes.TrimSuffix(cut, []byte("\r"))
+		}
 		// After the last line end there is no line, so ^ has no match there.
 		if len(line) > 0 {
 			for _, m := range re.FindAllSubmatchIndex(text, -1) {
