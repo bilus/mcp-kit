@@ -38,7 +38,7 @@ func TestObject_Spans(t *testing.T) {
 		{name: "from matches twice", object: edit.Object{File: "a", From: "o", To: "four"}, content: poem, err: `a: 3 matches of "o", want 1`},
 		{name: "no to after from", object: edit.Object{File: "a", From: "three", To: "one"}, content: poem, err: `a: no "one" after "three"`},
 		{name: "a range without to", object: edit.Object{File: "a", From: "one"}, content: poem, err: "a: a range needs from and to"},
-		{name: "a match with a range", object: edit.Object{File: "a", Match: "one", From: "one", To: "two"}, content: poem, err: "a: an object takes one of match, from with to, and lines"},
+		{name: "a match with a range", object: edit.Object{File: "a", Match: "one", From: "one", To: "two"}, content: poem, err: "a: an object takes match, or from with to, not both"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -47,7 +47,6 @@ All 15 sentences are drafted. Sentence 15 and the new text of sentence 13 date f
   | match | `{"file": "a.go", "match": "text", "expect": 1}` | that exact text; `expect` defaults to 1 |
   | pattern | `{"file": "a.go", "pattern": "re", "expect": 1}` | each match of the regular expression |
   | range | `{"file": "a.go", "from": "text", "to": "text"}` | whole lines, from the one line that contains `from` through the line of the first `to` after that text |
-  | lines | `{"file": "a.go", "lines": [3, 7]}` | whole lines 3 through 7 |
 
 - Position: a place at a line boundary of a file.
   `{"file": "a.go", "before": "text"}` and `{"file": "a.go", "after": "text"}`
@@ -332,6 +331,8 @@ stages 12 and 17 repeat that trial for the new tools.
 | 14.1 | Add invalid actions, which must fail and change no file | test | 75 |
 | 14.2 | Compare Object.Spans with a search in memory around the chunk's border | test | 55 |
 | 14.3 | Record the property tests' runs and the split of their stage | cleanup | 10 |
+| 14.4 | Take the lines object out of the tests | test | 45 |
+| 14.5 | Remove the lines object, since a model miscounts line numbers | feature | 70 |
 
 ### Stage 15
 
@@ -390,12 +391,12 @@ stages 12 and 17 repeat that trial for the new tools.
 - Stage 12 opens with a fix: since stage 9 the tool's answer was computed after the old contents closed, so it held a read error in place of the line counts. No test read the answer of `change`; TestChange_AnswersWithTheLineCounts does now.
 - Trial of 2026-12-02 after stage 12, Claude Code 2.1.273 with Haiku and the three tools alone. Run 1 (five tasks that named the anchors): all five calls had valid arguments. `delete` with `from` and `to: "}"` ended at the inner loop's brace and left a stray `}`; `insert` at the end left a last line without a line end. Steps 12.9 and 12.10 answer both. Run 2 (the file's text in the prompt, "remove the whole Debug function"): the model chose `lines: [11, 16]` for lines 16 to 21 and broke the file; the insert at the end was correct. The risk "A model takes a whole-line object for exact text" stays open in a new form: a model miscounts line numbers.
 - 2026-12-02, on the user's request: stage 13 adds property tests with `pgregory.net/rapid` (v1.3.0, from the local module cache). A state machine keeps a model of the files; each action picks an effect on the model first and derives the tool's arguments from it, with contents of arbitrary Unicode text. The properties: the disk equals the model after every valid action; an invalid action fails and changes no file; a hook sees the old and the new content, a refusal changes no file, and each call gives one After; the journal replays forwards and backwards; `Object.Spans` equals a search in memory. The property tests reached 483 lines, so they are stages 13 and 14, and the former stages 13 to 17 are now 15 to 19. Run of 2026-12-02 with `-rapid.checks=3000`: the three properties pass. Two planted defects at a chunk border and one in a range's end each made a property fail. The properties found no defect in the server. `move`, `copy` and `batch` join the machine in their own stages, with the properties: a failed batch changes no file, a valid batch equals its actions in sequence, and move equals copy plus delete.
+- 2026-12-02, the user's decision: the lines object is removed (steps 14.4 and 14.5). In the trial a model named lines 11 to 16 for lines 16 to 21, and Claude Code's own Edit tool writes by exact text alone and uses line numbers for reads only. A range and a match remain for whole lines and exact text.
 
 ## Follow-ups
 
 - Refuse a path outside the root in the server itself. Until then a hook can refuse the change of such a file, but not its read.
 - Let a hook replace an operation's changes, besides refusing them.
-- Guard the lines object against a miscounted number, for example with the expected text of its first line, or remove the object. The user decides.
 - Stream the texts of the journal. `Record` holds each edit's removed and inserted text in memory, so a replaced file of 1 GB needs that much.
 - Objects for a language's syntax, such as a Go function by name.
 - Settings for Claude Code that deny Edit, Write and shell commands that write files, so all changes go through this server.

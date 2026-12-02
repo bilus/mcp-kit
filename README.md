@@ -45,7 +45,6 @@ claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 | `{"file": "a.go", "match": "text"}` | That exact text, which must occur once. |
 | `{"file": "a.go", "match": "text", "expect": 3}` | That exact text, which must occur 3 times. |
 | `{"file": "a.go", "from": "text", "to": "text"}` | Whole lines: from the line that contains `from`, which must occur once, through the line of the first `to` after it. A text may hold line ends: `"\n}\n"` matches a line that holds a closing brace alone. |
-| `{"file": "a.go", "lines": [3, 7]}` | Whole lines 3 through 7, counted from 1. |
 
 | Position | Place |
 | --- | --- |

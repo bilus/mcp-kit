@@ -15,7 +15,7 @@ type deleteArgs struct {
 func addDelete(s *mcp.Server, r runner) {
 	tool := &mcp.Tool{
 		Name:        "delete",
-		Description: "Remove an object. A file object removes the file itself; from with to, and lines, remove whole lines.",
+		Description: "Remove an object. A file object removes the file itself; from with to removes whole lines.",
 	}
 	mcp.AddTool(s, tool, handler(r, tool.Name, deleteArgs.resolve))
 }

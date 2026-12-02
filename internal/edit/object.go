@@ -9,7 +9,7 @@ import (
 )
 
 // Object selects text in one file: the whole file, each match of a text, or
-// the whole lines of a range or of a span of line numbers.
+// the whole lines of a range.
 type Object struct {
 	File string `json:"file" jsonschema:"path of the file, relative to the server's root"`
 	// Match is empty for a file object.
@@ -19,8 +19,6 @@ type Object struct {
 	// From and To are empty for every object but a range.
 	From string `json:"from,omitempty" jsonschema:"with to: select whole lines, from the one line that contains this text"`
 	To   string `json:"to,omitempty" jsonschema:"with from: the selection ends with the first line after it that contains this text; the text may hold line ends, such as \"\\n}\\n\" for a line that holds a closing brace alone"`
-	// Lines is nil for every object but a lines object.
-	Lines []int `json:"lines,omitempty" jsonschema:"select whole lines by number: the first and the last, counted from 1"`
 }
 
 // Span is a half-open range of bytes in a content.
@@ -30,7 +28,7 @@ type Span struct {
 
 // IsFile reports whether the object selects its whole file.
 func (o Object) IsFile() bool {
-	return o.Match == "" && o.From == "" && o.To == "" && o.Lines == nil
+	return o.Match == "" && o.From == "" && o.To == ""
 }
 
 // Spans returns the places that the object selects in content, in order.
@@ -42,21 +40,13 @@ func (o Object) Spans(content *io.SectionReader) ([]Span, error) {
 		return nil, errors.New("an object needs a file")
 	}
 	isRange := o.From != "" || o.To != ""
-	kinds := 0
-	for _, is := range []bool{o.Match != "", isRange, o.Lines != nil} {
-		if is {
-			kinds++
-		}
-	}
 	switch {
-	case kinds > 1:
-		return nil, fmt.Errorf("%s: an object takes one of match, from with to, and lines", o.File)
+	case o.Match != "" && isRange:
+		return nil, fmt.Errorf("%s: an object takes match, or from with to, not both", o.File)
 	case o.Expect != nil && o.Match == "":
 		return nil, fmt.Errorf("%s: expect needs a match", o.File)
 	case isRange:
 		return o.between(content)
-	case o.Lines != nil:
-		return o.numbered(content)
 	case o.IsFile():
 		return []Span{{Start: 0, End: content.Size()}}, nil
 	}
