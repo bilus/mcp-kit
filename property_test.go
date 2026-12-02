@@ -46,6 +46,10 @@ type machine struct {
 	// first holds the files before any action, and journal every applied one.
 	first   map[string]string
 	journal bytes.Buffer
+	// batch is not nil while a batch collects its actions, and touched
+	// holds the paths that they change.
+	batch   []args
+	touched map[string]bool
 }
 
 // view is one change as a hook reads it.
@@ -351,7 +355,7 @@ func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *st
 }
 
 // applyAll gives the model each file's content after the action; nil stands
-// for a removed file. Then it calls the tool.
+// for a removed file. It calls the tool, unless a batch collects the action.
 func (m *machine) applyAll(rt *rapid.T, tool string, a args, after map[string]*string) {
 	before := maps.Clone(m.files)
 	for path, content := range after {
@@ -360,6 +364,15 @@ func (m *machine) applyAll(rt *rapid.T, tool string, a args, after map[string]*s
 			continue
 		}
 		m.files[path] = *content
+	}
+	if m.batch != nil {
+		entry := maps.Clone(a)
+		entry["action"] = tool
+		m.batch = append(m.batch, entry)
+		for path := range after {
+			m.touched[path] = true
+		}
+		return
 	}
 	m.run(rt, tool, a, before, slices.Collect(maps.Keys(after)))
 }
@@ -373,8 +386,11 @@ func (m *machine) run(rt *rapid.T, tool string, a args, before map[string]string
 		v := view{path: path}
 		v.old, v.existed = before[path]
 		after, exists := m.files[path]
-		v.new, v.removed = after, !exists
-		want[path] = v
+		// A file that a batch creates and removes is no part of its operation.
+		if v.existed || exists {
+			v.new, v.removed = after, !exists
+			want[path] = v
+		}
 	}
 	m.refuse = rapid.IntRange(0, 7).Draw(rt, "refuse") == 0
 	calls := len(m.hook.outcomes)
@@ -390,6 +406,42 @@ func (m *machine) run(rt *rapid.T, tool string, a args, before map[string]string
 	case !reflect.DeepEqual(m.seen, want):
 		rt.Fatalf("the hook saw %+v for %s %v, want %+v", m.seen, tool, a, want)
 	}
+}
+
+// Batch calls the batch tool with a few valid actions. Each action derives
+// its arguments from the model after the actions before it, so the batch
+// must equal its actions in sequence.
+func (m *machine) Batch(rt *rapid.T) {
+	before := maps.Clone(m.files)
+	entries, touched := m.collect(rt, rapid.IntRange(1, 4).Draw(rt, "actions"), before)
+	m.run(rt, "batch", args{"actions": entries}, before, touched)
+}
+
+// collect draws n valid actions and gives their effects to the model without
+// a call of their tools. It returns the actions as entries of a batch, with
+// the paths that they change. When an action finds no valid arguments, the
+// model returns to the files before.
+func (m *machine) collect(rt *rapid.T, n int, before map[string]string) ([]args, []string) {
+	m.batch, m.touched = []args{}, map[string]bool{}
+	done := false
+	defer func() {
+		m.batch = nil
+		if !done {
+			m.files = before
+		}
+	}()
+	for range n {
+		steps[rapid.SampledFrom(slices.Sorted(maps.Keys(steps))).Draw(rt, "action")](m, rt)
+	}
+	done = true
+	return m.batch, slices.Sorted(maps.Keys(m.touched))
+}
+
+// steps holds the actions that a batch can hold.
+var steps = map[string]func(*machine, *rapid.T){
+	"ChangeFile": (*machine).ChangeFile, "ChangeMatch": (*machine).ChangeMatch, "DeleteMatch": (*machine).DeleteMatch,
+	"DeleteFile": (*machine).DeleteFile, "DeleteLines": (*machine).DeleteLines, "InsertLines": (*machine).InsertLines,
+	"Transfer": (*machine).Transfer, "Substitute": (*machine).Substitute,
 }
 
 // path draws one of the model's files.
