@@ -1,7 +1,6 @@
 package mcpkit
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -69,7 +68,7 @@ func (h *recordHook) After(_ context.Context, op Operation, err error) {
 func journalEdits(c Change) ([]journalEdit, error) {
 	edits := make([]journalEdit, len(c.Edits))
 	for i, e := range c.Edits {
-		removed, err := io.ReadAll(io.NewSectionReader(bytes.NewReader(c.Old), e.Start, e.End-e.Start))
+		removed, err := io.ReadAll(io.NewSectionReader(c.oldContent(), e.Start, e.End-e.Start))
 		if err != nil {
 			return nil, err
 		}

@@ -60,7 +60,7 @@ func New(root string, hooks ...Hook) *mcp.Server {
 
 // String describes the change in one line, such as "a.go: 12 lines, now 14".
 func (c Change) String() string {
-	before, err := lineCount(bytes.NewReader(c.Old))
+	before, err := lineCount(c.oldContent())
 	if err != nil {
 		return fmt.Sprintf("%s: %v", c.Path, err)
 	}
@@ -86,6 +86,11 @@ func (op Operation) String() string {
 		b.WriteString(c.String())
 	}
 	return b.String()
+}
+
+// oldContent returns a reader of the old content, empty for a created file.
+func (c Change) oldContent() *io.SectionReader {
+	return io.NewSectionReader(bytes.NewReader(c.Old), 0, int64(len(c.Old)))
 }
 
 func lines(n int) string {
