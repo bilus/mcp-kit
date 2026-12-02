@@ -49,6 +49,14 @@ func (m *faulty) Invalid(rt *rapid.T) {
 		tool, a = "insert", args{"at": args{"file": path, "at": "middle"}, "text": "x"}
 	case "an insert at an absent anchor":
 		tool, a = "insert", args{"at": args{"file": path, "before": absent.Draw(rt, "absent")}, "text": "x"}
+	case "a copy onto a file that exists":
+		tool, a = "copy", args{"object": args{"file": path}, "to": args{"file": path}}
+	case "a move of a file into itself":
+		tool, a = "move", args{"object": args{"file": path}, "to": args{"file": path, "at": "end"}}
+	case "a move to a place in a missing file":
+		tool, a = "move", args{"object": args{"file": path}, "to": args{"file": "none/" + path, "at": "start"}}
+	case "a copy of a match that is absent":
+		tool, a = "copy", args{"object": args{"file": path, "match": absent.Draw(rt, "absent")}, "to": args{"file": "new.txt"}}
 	case "an insert into a missing file":
 		tool, a = "insert", args{"at": args{"file": "none/" + path, "at": "end"}, "text": "x"}
 	}
@@ -65,4 +73,6 @@ var invalidKinds = []string{
 	"two kinds of object", "expect without a match", "a range whose from is absent", "a range without to",
 	"a missing file", "a match in a missing file", "an insert without text", "an insert at two places",
 	"an insert at an unknown end", "an insert at an absent anchor", "an insert into a missing file",
+	"a copy onto a file that exists", "a move of a file into itself", "a move to a place in a missing file",
+	"a copy of a match that is absent",
 }
