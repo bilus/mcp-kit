@@ -17,6 +17,7 @@ func TestChange_String(t *testing.T) {
 		{change: mcpkit.Change{Path: "a", Old: section(""), Edits: []mcpkit.Edit{{Text: "x\ny"}}}, want: "a: 0 lines, now 2"},
 		{change: mcpkit.Change{Path: "a", Edits: []mcpkit.Edit{{Text: "x\n"}}}, want: "a: created with 1 line"},
 		{change: mcpkit.Change{Path: "a", Old: section("x\ny\n"), Removed: true}, want: "a: removed, it had 2 lines"},
+		{change: mcpkit.Change{Path: "a", Old: section("x"), Edits: []mcpkit.Edit{{Start: 1, End: 2}}}, want: "a: the edit of bytes 1 to 2 overlaps another or lies outside the content"},
 	}
 	for _, c := range cases {
 		if got := c.change.String(); got != c.want {

@@ -60,6 +60,8 @@ func New(root string, hooks ...Hook) *mcp.Server {
 }
 
 // New returns a reader of the content after the action, empty for a removed file.
+//
+// The reader fails for edits that overlap or lie outside the old content.
 func (c Change) New() io.Reader {
 	if c.Removed {
 		return strings.NewReader("")
@@ -68,6 +70,9 @@ func (c Change) New() io.Reader {
 	var parts []io.Reader
 	at := int64(0)
 	for _, e := range c.Edits {
+		if e.Start < at || e.End < e.Start || e.End > old.Size() {
+			return failed{fmt.Errorf("the edit of bytes %d to %d overlaps another or lies outside the content", e.Start, e.End)}
+		}
 		parts = append(parts, io.NewSectionReader(old, at, e.Start-at), strings.NewReader(e.Text))
 		at = e.End
 	}
@@ -111,6 +116,11 @@ func (c Change) oldContent() *io.SectionReader {
 	}
 	return io.NewSectionReader(c.Old, 0, c.Old.Size())
 }
+
+// failed is a reader of a content that does not exist.
+type failed struct{ err error }
+
+func (f failed) Read([]byte) (int, error) { return 0, f.err }
 
 func lines(n int) string {
 	if n != 1 {
