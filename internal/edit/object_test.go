@@ -28,7 +28,7 @@ func TestObject_Spans(t *testing.T) {
 		{name: "no match", object: edit.Object{File: "a", Match: "x"}, content: "abc", err: `a: 0 matches of "x", want 1`},
 		{name: "more matches than expected", object: edit.Object{File: "a", Match: "b"}, content: "bab", err: `a: 2 matches of "b", want 1`},
 		{name: "fewer matches than expected", object: edit.Object{File: "a", Match: "c", Expect: &two}, content: "abc", err: `a: 1 match of "c", want 2`},
-		{name: "expect without a match", object: edit.Object{File: "a", Expect: &two}, content: "abc", err: "a: expect needs a match"},
+		{name: "expect without a match", object: edit.Object{File: "a", Expect: &two}, content: "abc", err: "a: expect needs a match or a pattern"},
 		{name: "no file", object: edit.Object{Match: "b"}, content: "abc", err: "an object needs a file"},
 		{name: "a range selects whole lines", object: edit.Object{File: "a", From: "wo", To: "hre"}, content: poem, want: []edit.Span{{4, 14}}},
 		{name: "a range inside one line", object: edit.Object{File: "a", From: "t", To: "o"}, content: "one\ntwo\n", want: []edit.Span{{4, 8}}},
@@ -38,7 +38,11 @@ func TestObject_Spans(t *testing.T) {
 		{name: "from matches twice", object: edit.Object{File: "a", From: "o", To: "four"}, content: poem, err: `a: 3 matches of "o", want 1`},
 		{name: "no to after from", object: edit.Object{File: "a", From: "three", To: "one"}, content: poem, err: `a: no "one" after "three"`},
 		{name: "a range without to", object: edit.Object{File: "a", From: "one"}, content: poem, err: "a: a range needs from and to"},
-		{name: "a match with a range", object: edit.Object{File: "a", Match: "one", From: "one", To: "two"}, content: poem, err: "a: an object takes match, or from with to, not both"},
+		{name: "a match with a range", object: edit.Object{File: "a", Match: "one", From: "one", To: "two"}, content: poem, err: "a: an object takes one of match, pattern, and from with to"},
+		{name: "a match with a pattern", object: edit.Object{File: "a", Match: "one", Pattern: "o"}, content: poem, err: "a: an object takes one of match, pattern, and from with to"},
+		{name: "a pattern's matches", object: edit.Object{File: "a", Pattern: `t\w+`, Expect: &two}, content: poem, want: []edit.Span{{4, 7}, {8, 13}}},
+		{name: "a pattern with another number of matches", object: edit.Object{File: "a", Pattern: `t\w+`}, content: poem, err: "a: 2 matches of the pattern \"t\\\\w+\", want 1"},
+		{name: "a pattern with an error", object: edit.Object{File: "a", Pattern: `(`}, content: poem, err: "a: pattern: error parsing regexp: missing closing ): `(`"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

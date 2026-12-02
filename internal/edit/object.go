@@ -8,12 +8,14 @@ import (
 	"io"
 )
 
-// Object selects text in one file: the whole file, each match of a text, or
-// the whole lines of a range.
+// Object selects text in one file: the whole file, each match of a text or
+// of a pattern, or the whole lines of a range.
 type Object struct {
 	File string `json:"file" jsonschema:"path of the file, relative to the server's root"`
 	// Match is empty for a file object.
 	Match string `json:"match,omitempty" jsonschema:"exact text to select; omit to select the whole file"`
+	// Pattern is empty for every object but a pattern.
+	Pattern string `json:"pattern,omitempty" jsonschema:"regular expression in Go's syntax, to select each of its matches; it matches inside one line and never a line end"`
 	// Expect is nil for the default of one match.
 	Expect *int `json:"expect,omitempty" jsonschema:"number of matches that the file must hold, 1 when omitted"`
 	// From and To are empty for every object but a range.
@@ -28,33 +30,52 @@ type Span struct {
 
 // IsFile reports whether the object selects its whole file.
 func (o Object) IsFile() bool {
-	return o.Match == "" && o.From == "" && o.To == ""
+	return o.Match == "" && o.Pattern == "" && o.From == "" && o.To == ""
 }
 
 // Spans returns the places that the object selects in content, in order.
 //
-// It returns an error when a match object finds another number of matches
-// than it expects.
+// It returns an error when a match or a pattern finds another number of
+// matches than the object expects.
 func (o Object) Spans(content *io.SectionReader) ([]Span, error) {
 	if o.File == "" {
 		return nil, errors.New("an object needs a file")
 	}
 	isRange := o.From != "" || o.To != ""
-	switch {
-	case o.Match != "" && isRange:
-		return nil, fmt.Errorf("%s: an object takes match, or from with to, not both", o.File)
-	case o.Expect != nil && o.Match == "":
-		return nil, fmt.Errorf("%s: expect needs a match", o.File)
-	case isRange:
-		return o.between(content)
-	case o.IsFile():
-		return []Span{{Start: 0, End: content.Size()}}, nil
-	}
 	want := 1
 	if o.Expect != nil {
 		want = *o.Expect
 	}
+	switch {
+	case o.Match != "" && (o.Pattern != "" || isRange), o.Pattern != "" && isRange:
+		return nil, fmt.Errorf("%s: an object takes one of match, pattern, and from with to", o.File)
+	case o.Expect != nil && o.Match == "" && o.Pattern == "":
+		return nil, fmt.Errorf("%s: expect needs a match or a pattern", o.File)
+	case isRange:
+		return o.between(content)
+	case o.IsFile():
+		return []Span{{Start: 0, End: content.Size()}}, nil
+	case o.Pattern != "":
+		return o.patternMatches(content, want)
+	}
 	return counted(o.File, content, o.Match, want)
+}
+
+// patternMatches returns the matches of the pattern, and an error for
+// another number of them than want.
+func (o Object) patternMatches(content *io.SectionReader, want int) ([]Span, error) {
+	found, err := Substitute(io.NewSectionReader(content, 0, content.Size()), o.Pattern, "")
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", o.File, err)
+	}
+	if len(found) != want {
+		return nil, fmt.Errorf("%s: %s of the pattern %q, want %d", o.File, count(len(found), "match", "matches"), o.Pattern, want)
+	}
+	spans := make([]Span, len(found))
+	for i, f := range found {
+		spans[i] = f.Span
+	}
+	return spans, nil
 }
 
 // between returns the whole lines of a range: from the line of the one match
