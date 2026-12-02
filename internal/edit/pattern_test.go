@@ -44,15 +44,19 @@ func TestSubstitute(t *testing.T) {
 
 func TestSubstitute_InALineLongerThanAChunk(t *testing.T) {
 	long := strings.Repeat("x", 100<<10)
-	got, err := edit.Substitute(strings.NewReader(long+"id7"+long+"\nid8"), `id(\d)`, "$1")
+	// The second long line must not hold the first one's text.
+	got, err := edit.Substitute(strings.NewReader(long+"id7"+long+"\n"+long+"id8"), `id(\d)`, "$1")
 	at := int64(len(long))
-	want := []edit.Substitution{{edit.Span{at, at + 3}, "7"}, {edit.Span{2*at + 4, 2*at + 7}, "8"}}
+	want := []edit.Substitution{{edit.Span{at, at + 3}, "7"}, {edit.Span{3*at + 4, 3*at + 7}, "8"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v (error %v), want %v", got, err, want)
 	}
 }
 
 func TestSubstitute_AllocatesLittleForManyLines(t *testing.T) {
+	if raceDetector {
+		t.Skip("the race detector empties the pools that keep the search from allocating")
+	}
 	content := strings.Repeat("fifteen letters\n", 1<<19) + "needle\n"
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
