@@ -1,12 +1,15 @@
 package mcpkit_test
 
 import (
+	"context"
 	"io"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	mcpkit "github.com/bilus/mcp-kit"
 )
@@ -114,4 +117,35 @@ func TestChange_ConcurrentCallsKeepBothEdits(t *testing.T) {
 	close(release)
 	calls.Wait()
 	want(t, root, "a.txt", "ONE TWO\n")
+}
+
+func TestChange_OfAClientThatGaveUpWhileItWaited(t *testing.T) {
+	root := module(t, args{"a.txt": "one two\n"})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	h := &spy{before: func(mcpkit.Operation) error {
+		once.Do(func() {
+			close(entered)
+			<-release
+		})
+		return nil
+	}}
+	cs := connect(t, root, nil, h)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		mustCall(t, cs, "change", args{"object": args{"file": "a.txt", "match": "one"}, "text": "ONE"})
+	}()
+	<-entered
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	a := args{"object": args{"file": "a.txt", "match": "two"}, "text": "TWO"}
+	if _, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "change", Arguments: a}); err == nil {
+		t.Error("the call that waited past its deadline succeeded")
+	}
+	close(release)
+	<-done
+	// The server ends the abandoned call before the next one begins.
+	mustCall(t, cs, "insert", args{"at": args{"file": "a.txt", "at": "end"}, "text": "end"})
+	want(t, root, "a.txt", "ONE two\nend\n")
 }

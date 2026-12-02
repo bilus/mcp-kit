@@ -46,6 +46,10 @@ func (r *runner) run(ctx context.Context, action string, answers mcp.InputRespon
 	// write a content without that operation's edits.
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// The client may have given up while this operation waited.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	// The hooks read the old contents until the last After returns.
 	open := &contents{dir: r.dir}
 	defer open.close()
