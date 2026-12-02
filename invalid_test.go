@@ -1,6 +1,7 @@
 package mcpkit_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -57,6 +58,16 @@ func (m *faulty) Invalid(rt *rapid.T) {
 		tool, a = "move", args{"object": args{"file": path}, "to": args{"file": "none/" + path, "at": "start"}}
 	case "a copy of a match that is absent":
 		tool, a = "copy", args{"object": args{"file": path, "match": absent.Draw(rt, "absent")}, "to": args{"file": "new.txt"}}
+	case "a substitute without a match":
+		tool, a = "substitute", args{"object": args{"file": path}, "pattern": regexp.QuoteMeta(absent.Draw(rt, "absent")), "replacement": "x"}
+	case "a substitute with another total":
+		tool, a = "substitute", args{"object": args{"file": "*"}, "pattern": "^", "replacement": "x", "expect": 99}
+	case "a substitute with a broken pattern":
+		tool, a = "substitute", args{"object": args{"file": path}, "pattern": "(", "replacement": "x"}
+	case "a substitute in no file":
+		tool, a = "substitute", args{"object": args{"file": "*.none"}, "pattern": "a", "replacement": "x"}
+	case "a pattern object with another number of matches":
+		a = args{"object": args{"file": path, "pattern": "^", "expect": 99}}
 	case "an insert into a missing file":
 		tool, a = "insert", args{"at": args{"file": "none/" + path, "at": "end"}, "text": "x"}
 	}
@@ -75,4 +86,6 @@ var invalidKinds = []string{
 	"an insert at an unknown end", "an insert at an absent anchor", "an insert into a missing file",
 	"a copy onto a file that exists", "a move of a file into itself", "a move to a place in a missing file",
 	"a copy of a match that is absent",
+	"a substitute without a match", "a substitute with another total", "a substitute with a broken pattern",
+	"a substitute in no file", "a pattern object with another number of matches",
 }
