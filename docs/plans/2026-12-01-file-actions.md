@@ -101,7 +101,7 @@ hook, which runs in Run After hooks.
 | TestApprove_AppliesOnlyAfterTheUsersYes | 12 | skipped; failed without the skip |
 | TestRecord_AppendsOneEntryPerAppliedOperation | 13 | skipped; failed without the skip |
 | TestLog_WritesOneLinePerOperation | 14 | skipped; failed without the skip |
-| TestChange_OfALargeFileAllocatesLittle | 15 | skipped; see Changes to the plan for its failure |
+| TestChange_OfALargeFileAllocatesLittle | 15 | passes since stage 9; see Changes to the plan for its failure before |
 
 The tests are in `acceptance_test.go` and call the server through the
 SDK's client over an in-memory transport. Run of 2026-12-01 with the skip
@@ -266,9 +266,15 @@ stages 12 and 15 repeat that trial for the new tools.
 | 9.2 | Make Record write each edit with its offsets, removed text and inserted text | feature | 70 |
 | 9.3 | Make Confirm hash the old content and the edits in one pass | refactor | 40 |
 | 9.4 | Count the lines of a change from readers | refactor | 50 |
-| 9.5 | Replace the contents of Change by the old content's reader and New | feature | 100 |
-| 9.6 | Remove Object.Replace and Dir.Read, which have no caller left | cleanup | 80 |
-| 9.7 | Unskip the acceptance test for a 64 MB file | test | 5 |
+| 9.5 | Open each old content through the runner, which closes it after the hooks | refactor | 50 |
+| 9.6 | Read a change's old content through one reader in String, Confirm and Record | refactor | 15 |
+| 9.7 | Add Change.Removed, set for a file that the action removes | feature | 15 |
+| 9.8 | Replace the contents of Change by the old content's reader and New | feature | 95 |
+| 9.9 | Make New fail for edits that overlap or lie outside the old content | feature | 10 |
+| 9.10 | Remove Object.Replace, which has no caller left | cleanup | 65 |
+| 9.11 | Remove Dir.Read, which has no caller left | cleanup | 30 |
+| 9.12 | Test New with several edits, an insert, a created and a removed file | test | 25 |
+| 9.13 | Unskip the acceptance test for a 64 MB file | test | 5 |
 
 ### Stage 10
 
@@ -348,6 +354,7 @@ stages 12 and 15 repeat that trial for the new tools.
 - Stage 6 has a fourth step with tests of the journal's fields and of a failed operation's log record.
 - The review planned after stage 4 runs after stage 7, together with the trial under Claude Code, to save one review round.
 - 2026-12-02, on the user's request: the server reads and writes contents as streams, to support large files. `Change` holds the old content as an `*io.SectionReader` with a list of edits, and `Change.New` returns a reader of the new content. Run of TestChange_OfALargeFileAllocatesLittle without its skip, before the change: `the change allocated 134785832 bytes, want at most 1048576`. The journal of `Record` holds each edit in place of both whole contents, so sentence 13 has a new text, and sentence 15 is new. Stages 8 and 9 deliver this as a new milestone 3; the former stages 8 to 15 are now 10 to 17, and the former milestones 3 to 5 are now 4 to 6.
+- Stage 9: the switch of `Change` to readers had 156 lines in one step, so it landed as steps 9.5 to 9.9, and the removals as two steps.
 
 ## Follow-ups
 

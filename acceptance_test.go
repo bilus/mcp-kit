@@ -167,7 +167,6 @@ func TestLog_WritesOneLinePerOperation(t *testing.T) {
 }
 
 func TestChange_OfALargeFileAllocatesLittle(t *testing.T) {
-	t.Skip(pending)
 	const size, limit = 64 << 20, 1 << 20
 	root := t.TempDir()
 	path := filepath.Join(root, "big.txt")
