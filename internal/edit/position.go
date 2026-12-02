@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Position is a place between two lines of one file, or at one of its ends.
+// Position is a place between two lines of a file, or at its ends.
 type Position struct {
 	File string `json:"file" jsonschema:"path of the file, relative to the server's root"`
 	// Before, After and At are empty but for the one that names the place.

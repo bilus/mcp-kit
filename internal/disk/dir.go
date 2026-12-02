@@ -41,8 +41,7 @@ func (d Dir) Open(path string) (*Content, bool, error) {
 	return &Content{SectionReader: io.NewSectionReader(relative{f: f, path: path}, 0, info.Size()), file: f}, true, nil
 }
 
-// Write replaces the file's content in one rename, creating the file and its
-// directories when they are missing.
+// Write replaces the file's content in one rename, and creates missing directories.
 func (d Dir) Write(path string, content io.Reader) error {
 	abs := d.abs(path)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
