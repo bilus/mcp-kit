@@ -62,6 +62,7 @@ func New(root string, hooks ...Hook) *mcp.Server {
 	addChange(s, r)
 	addDelete(s, r)
 	addInsert(s, r)
+	addCopy(s, r)
 	return s
 }
 
