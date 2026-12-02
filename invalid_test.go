@@ -22,7 +22,6 @@ func (m *faulty) Invalid(rt *rapid.T) {
 	path := m.path(rt)
 	content := m.files[path]
 	absent := rapid.StringN(1, 6, -1).Filter(func(s string) bool { return !strings.Contains(content, s) })
-	lines := len(wholeLines(content))
 	tool, a := "delete", args{}
 	switch kind := rapid.SampledFrom(invalidKinds).Draw(rt, "kind"); kind {
 	case "a match that is absent":
@@ -30,12 +29,8 @@ func (m *faulty) Invalid(rt *rapid.T) {
 	case "another number of matches":
 		text := part(rt, content)
 		a = args{"object": args{"file": path, "match": text, "expect": strings.Count(content, text) + rapid.IntRange(1, 3).Draw(rt, "more")}}
-	case "lines past the end":
-		a = args{"object": args{"file": path, "lines": []int{rapid.IntRange(1, lines+1).Draw(rt, "first"), lines + rapid.IntRange(1, 3).Draw(rt, "past")}}}
-	case "lines in the wrong order":
-		a = args{"object": args{"file": path, "lines": []int{2, 1}}}
 	case "two kinds of object":
-		a = args{"object": args{"file": path, "match": part(rt, content), "lines": []int{1, 1}}}
+		a = args{"object": args{"file": path, "match": part(rt, content), "from": "a", "to": "b"}}
 	case "expect without a match":
 		a = args{"object": args{"file": path, "expect": 1}}
 	case "a range whose from is absent":
@@ -66,7 +61,7 @@ func (m *faulty) Invalid(rt *rapid.T) {
 }
 
 var invalidKinds = []string{
-	"a match that is absent", "another number of matches", "lines past the end", "lines in the wrong order",
+	"a match that is absent", "another number of matches",
 	"two kinds of object", "expect without a match", "a range whose from is absent", "a range without to",
 	"a missing file", "a match in a missing file", "an insert without text", "an insert at two places",
 	"an insert at an unknown end", "an insert at an absent anchor", "an insert into a missing file",

@@ -39,18 +39,5 @@ func TestProperty_SpansEqualASearchInMemory(t *testing.T) {
 			rt.Fatalf("the match %q: got %v (error %v), want %v", text, got, err, matches)
 		}
 
-		lines := strings.SplitAfter(strings.TrimSuffix(content, "\n"), "\n")
-		first := rapid.IntRange(1, len(lines)).Draw(rt, "first line")
-		last := rapid.IntRange(first, len(lines)).Draw(rt, "last line")
-		from := len(strings.Join(lines[:first-1], ""))
-		// TrimSuffix took the last line's end away, if it had one.
-		to := min(len(content), from+len(strings.Join(lines[first-1:last], ""))+1)
-		if last < len(lines) {
-			to = from + len(strings.Join(lines[first-1:last], ""))
-		}
-		got, err = edit.Object{File: "a", Lines: []int{first, last}}.Spans(section(content))
-		if want := []edit.Span{{Start: int64(from), End: int64(to)}}; err != nil || !reflect.DeepEqual(got, want) {
-			rt.Fatalf("the lines %d to %d: got %v (error %v), want %v", first, last, got, err, want)
-		}
 	})
 }

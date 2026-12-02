@@ -19,7 +19,6 @@ func TestDelete(t *testing.T) {
 		{name: "a match", object: args{"file": "a.txt", "match": "two\n"}, want: "one\nthree\nfour\n"},
 		{name: "each of two matches", object: args{"file": "a.txt", "match": "t", "expect": two}, want: "one\nwo\nhree\nfour\n"},
 		{name: "a range", object: args{"file": "a.txt", "from": "two", "to": "three"}, want: "one\nfour\n"},
-		{name: "lines", object: args{"file": "a.txt", "lines": []int{1, 3}}, want: "four\n"},
 		{name: "a missing match", object: args{"file": "a.txt", "match": "five"}, want: poem, err: `a.txt: 0 matches of "five", want 1`},
 		{name: "a missing file", object: args{"file": "none.txt"}, want: poem, err: "none.txt: no such file"},
 	}

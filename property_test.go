@@ -126,8 +126,8 @@ func (m *machine) DeleteFile(rt *rapid.T) {
 	m.apply(rt, "delete", args{"object": args{"file": path}}, path, nil)
 }
 
-// DeleteLines removes a span of whole lines, which it names by numbers or
-// by a range with anchors in its first and last line.
+// DeleteLines removes a span of whole lines, which it names by a range with
+// anchors in its first and last line.
 func (m *machine) DeleteLines(rt *rapid.T) {
 	path := m.path(rt)
 	content := m.files[path]
@@ -141,19 +141,16 @@ func (m *machine) DeleteLines(rt *rapid.T) {
 	lastStart := len(strings.Join(lines[:last], ""))
 	end := lastStart + len(lines[last])
 	after := content[:start] + content[end:]
-	object := args{"file": path, "lines": []int{first + 1, last + 1}}
-	if lines[first] != "\n" && lines[last] != "\n" && rapid.Bool().Draw(rt, "by a range") {
-		from, to := part(rt, strings.TrimSuffix(lines[first], "\n")), part(rt, lines[last])
-		// The anchors name these lines only when from occurs once and
-		// the first to after it ends in the last line.
-		fromAt := strings.Index(content, from)
-		toAt := strings.Index(content[fromAt+len(from):], to)
-		toEnd := fromAt + len(from) + toAt + len(to)
-		if strings.Count(content, from) == 1 && fromAt >= start && toAt >= 0 && toEnd > lastStart && toEnd <= end {
-			object = args{"file": path, "from": from, "to": to}
-		}
+	from, to := part(rt, strings.TrimSuffix(lines[first], "\n")), part(rt, lines[last])
+	// The anchors name these lines only when from occurs once and the
+	// first to after it ends in the last line.
+	fromAt := strings.Index(content, from)
+	toAt := strings.Index(content[fromAt+len(from):], to)
+	toEnd := fromAt + len(from) + toAt + len(to)
+	if strings.Count(content, from) != 1 || toAt < 0 || toEnd <= lastStart || toEnd > end {
+		rt.Skip("no anchors name these lines")
 	}
-	m.apply(rt, "delete", args{"object": object}, path, &after)
+	m.apply(rt, "delete", args{"object": args{"file": path, "from": from, "to": to}}, path, &after)
 }
 
 // InsertLines adds a text at a boundary between two lines, which it names by
