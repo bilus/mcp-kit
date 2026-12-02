@@ -4,6 +4,7 @@ package disk
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -11,6 +12,33 @@ import (
 
 // Dir is a directory; every path it takes is relative to it.
 type Dir string
+
+// Content is an open file's content, which many readers can read at once.
+type Content struct {
+	*io.SectionReader
+	file *os.File
+}
+
+// Open returns the file's content, and false for a file that does not exist.
+//
+// The content does not change when a later Write replaces the file.
+func (d Dir) Open(path string) (*Content, bool, error) {
+	f, err := os.Open(d.abs(path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("read %s: %w", path, unwrapPath(err))
+	}
+	info, err := f.Stat()
+	if err == nil && info.IsDir() {
+		err = errors.New("is a directory")
+	}
+	if err != nil {
+		return nil, false, errors.Join(fmt.Errorf("read %s: %w", path, unwrapPath(err)), f.Close())
+	}
+	return &Content{SectionReader: io.NewSectionReader(f, 0, info.Size()), file: f}, true, nil
+}
 
 // Read returns the file's content, and false for a file that does not exist.
 func (d Dir) Read(path string) ([]byte, bool, error) {
@@ -50,6 +78,11 @@ func (d Dir) Write(path string, content []byte) error {
 		return fmt.Errorf("write %s: %w", path, unwrapPath(err))
 	}
 	return nil
+}
+
+// Close ends the reads of the content.
+func (c *Content) Close() error {
+	return c.file.Close()
 }
 
 // Remove deletes the file.

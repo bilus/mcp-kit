@@ -64,3 +64,35 @@ func TestDir_Remove(t *testing.T) {
 		t.Errorf("got the error %v for a second removal", err)
 	}
 }
+
+func TestDir_Open(t *testing.T) {
+	d := disk.Dir(t.TempDir())
+	if err := d.Write("a.txt", []byte("old")); err != nil {
+		t.Fatal(err)
+	}
+	content, exists, err := d.Open("a.txt")
+	if err != nil || !exists {
+		t.Fatalf("got exists %v, error %v", exists, err)
+	}
+	defer content.Close()
+	if err := d.Write("a.txt", []byte("new content")); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, content.Size())
+	if _, err := content.ReadAt(got, 0); err != nil || string(got) != "old" {
+		t.Errorf("the open content holds %q (error %v), want the old content", got, err)
+	}
+}
+
+func TestDir_Open_Error(t *testing.T) {
+	d := disk.Dir(t.TempDir())
+	if content, exists, err := d.Open("none.txt"); content != nil || exists || err != nil {
+		t.Errorf("got %v, exists %v, error %v; want a missing file without an error", content, exists, err)
+	}
+	if err := d.Write("sub/a.txt", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.Open("sub"); err == nil || err.Error() != "read sub: is a directory" {
+		t.Errorf("got the error %v for a directory", err)
+	}
+}
