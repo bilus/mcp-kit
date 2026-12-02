@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -59,13 +60,20 @@ func New(root string, hooks ...Hook) *mcp.Server {
 
 // String describes the change in one line, such as "a.go: 12 lines, now 14".
 func (c Change) String() string {
-	switch {
-	case c.Old == nil:
-		return fmt.Sprintf("%s: created with %s", c.Path, lines(c.New))
-	case c.New == nil:
-		return fmt.Sprintf("%s: removed, it had %s", c.Path, lines(c.Old))
+	before, err := lineCount(bytes.NewReader(c.Old))
+	if err != nil {
+		return fmt.Sprintf("%s: %v", c.Path, err)
 	}
-	return fmt.Sprintf("%s: %s, now %d", c.Path, lines(c.Old), lineCount(c.New))
+	after, err := lineCount(bytes.NewReader(c.New))
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s: %v", c.Path, err)
+	case c.Old == nil:
+		return fmt.Sprintf("%s: created with %s", c.Path, lines(after))
+	case c.New == nil:
+		return fmt.Sprintf("%s: removed, it had %s", c.Path, lines(before))
+	}
+	return fmt.Sprintf("%s: %s, now %d", c.Path, lines(before), after)
 }
 
 // String describes the operation's changes, one per line.
@@ -80,18 +88,32 @@ func (op Operation) String() string {
 	return b.String()
 }
 
-func lines(content []byte) string {
-	if n := lineCount(content); n != 1 {
+func lines(n int) string {
+	if n != 1 {
 		return fmt.Sprintf("%d lines", n)
 	}
 	return "1 line"
 }
 
 // lineCount counts a last line without a line end too.
-func lineCount(content []byte) int {
-	n := bytes.Count(content, []byte("\n"))
-	if len(content) > 0 && content[len(content)-1] != '\n' {
+func lineCount(content io.Reader) (int, error) {
+	n, last := 0, byte('\n')
+	buf := make([]byte, 32<<10)
+	for {
+		read, err := content.Read(buf)
+		n += bytes.Count(buf[:read], []byte("\n"))
+		if read > 0 {
+			last = buf[read-1]
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if last != '\n' {
 		n++
 	}
-	return n
+	return n, nil
 }
