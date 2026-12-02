@@ -1,6 +1,8 @@
 package mcpkit_test
 
 import (
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	mcpkit "github.com/bilus/mcp-kit"
 	"pgregory.net/rapid"
 )
 
@@ -29,6 +33,18 @@ type machine struct {
 	cs   *mcp.ClientSession
 	// files is the model: the content that each file must hold.
 	files map[string]string
+	hook  *spy
+	// refuse makes the hook refuse the next operation.
+	refuse bool
+	// seen is the change that the hook got in its last Before.
+	seen view
+}
+
+// view is one change as a hook reads it.
+type view struct {
+	path             string
+	existed, removed bool
+	old, new         string
 }
 
 func newMachine(t *testing.T, rt *rapid.T) *machine {
@@ -37,8 +53,20 @@ func newMachine(t *testing.T, rt *rapid.T) *machine {
 	for path, text := range files {
 		written[path] = text
 	}
-	root := module(t, written)
-	return &machine{t: t, root: root, cs: connect(t, root, nil), files: files}
+	m := &machine{t: t, root: module(t, written), files: files, hook: &spy{}}
+	m.hook.before = func(op mcpkit.Operation) error {
+		if m.refuse {
+			return errors.New("refused by the test")
+		}
+		c := op.Changes[0]
+		m.seen = view{path: c.Path, existed: c.Old != nil, removed: c.Removed, new: read(t, c.New())}
+		if c.Old != nil {
+			m.seen.old = read(t, io.NewSectionReader(c.Old, 0, c.Old.Size()))
+		}
+		return nil
+	}
+	m.cs = connect(t, m.root, nil, m.hook)
+	return m
 }
 
 // Check compares the files below the root with the model.
@@ -164,11 +192,28 @@ func (m *machine) match(rt *rapid.T, path, text string) args {
 	return object
 }
 
-// apply calls the tool, which must succeed, and gives the model the file's
-// content after it; nil stands for a removed file.
+// apply calls the tool and gives the model the file's content after it; nil
+// stands for a removed file. The call must succeed, unless the hook refuses
+// it, and then the model stays as it is.
 func (m *machine) apply(rt *rapid.T, tool string, a args, path string, after *string) {
-	if text, failed := call(m.t, m.cs, tool, a); failed {
-		rt.Fatalf("%s %v failed: %s", tool, a, text)
+	want := view{path: path, removed: after == nil}
+	want.old, want.existed = m.files[path]
+	if after != nil {
+		want.new = *after
+	}
+	m.refuse = rapid.IntRange(0, 7).Draw(rt, "refuse") == 0
+	calls := len(m.hook.outcomes)
+	text, failed := call(m.t, m.cs, tool, a)
+	if len(m.hook.outcomes) != calls+1 {
+		rt.Fatalf("After ran %d times for %s %v, want 1", len(m.hook.outcomes)-calls, tool, a)
+	}
+	switch {
+	case m.refuse && failed && strings.Contains(text, "refused by the test") && m.hook.outcomes[calls] != nil:
+		return
+	case m.refuse || failed || m.hook.outcomes[calls] != nil:
+		rt.Fatalf("%s %v with refuse %v: got %q, failed %v, outcome %v", tool, a, m.refuse, text, failed, m.hook.outcomes[calls])
+	case m.seen != want:
+		rt.Fatalf("the hook saw %+v for %s %v, want %+v", m.seen, tool, a, want)
 	}
 	if after == nil {
 		delete(m.files, path)
