@@ -49,7 +49,9 @@ type machine struct {
 type view struct {
 	path             string
 	existed, removed bool
-	old, new         string
+	// failed is true when the hook could not read a content.
+	failed   bool
+	old, new string
 }
 
 func newMachine(t *testing.T, rt *rapid.T) *machine {
@@ -65,9 +67,13 @@ func newMachine(t *testing.T, rt *rapid.T) *machine {
 		}
 		m.seen = map[string]view{}
 		for _, c := range op.Changes {
-			v := view{path: c.Path, existed: c.Old != nil, removed: c.Removed, new: read(t, c.New())}
+			// A failed read is part of the view: the hook runs on the
+			// server's goroutine, where the test cannot stop.
+			after, err := io.ReadAll(c.New())
+			v := view{path: c.Path, existed: c.Old != nil, removed: c.Removed, new: string(after), failed: err != nil}
 			if c.Old != nil {
-				v.old = read(t, io.NewSectionReader(c.Old, 0, c.Old.Size()))
+				before, err := io.ReadAll(io.NewSectionReader(c.Old, 0, c.Old.Size()))
+				v.old, v.failed = string(before), v.failed || err != nil
 			}
 			m.seen[c.Path] = v
 		}
@@ -206,6 +212,63 @@ func (m *machine) place(rt *rapid.T, path string) (args, int) {
 		rt.Skip("no anchor occurs once")
 	}
 	return rapid.SampledFrom(places).Draw(rt, "place"), len(strings.Join(lines[:boundary], ""))
+}
+
+// Transfer copies or moves a span of lines or a whole file, to a boundary
+// between two lines of a file or to a path without a file. The model takes
+// the text out first and inserts it after that, so a move must equal a copy
+// with a delete.
+func (m *machine) Transfer(rt *rapid.T) {
+	tool := rapid.SampledFrom([]string{"copy", "move"}).Draw(rt, "tool")
+	from := m.path(rt)
+	old := m.files[from]
+	object, start, end := args{"file": from}, 0, len(old)
+	whole := rapid.Bool().Draw(rt, "whole file")
+	if !whole {
+		object, start, end = m.lineRange(rt, from)
+	}
+	taken, left := old[start:end], old[:start]+old[end:]
+	after := map[string]*string{}
+	if tool == "move" {
+		after[from] = &left
+		if whole {
+			after[from] = nil
+		}
+	}
+	var free []string
+	for _, path := range []string{"a.txt", "b.txt", "dir/c.txt", "new.txt"} {
+		if _, exists := m.files[path]; !exists {
+			free = append(free, path)
+		}
+	}
+	if len(free) > 0 && rapid.Bool().Draw(rt, "to a new file") {
+		to := rapid.SampledFrom(free).Draw(rt, "to")
+		after[to] = &taken
+		m.applyAll(rt, tool, args{"object": object, "to": args{"file": to}}, after)
+		return
+	}
+	to := m.path(rt)
+	place, at := m.place(rt, to)
+	rest := m.files[to]
+	if to == from && tool == "move" {
+		if whole || at > start && at < end {
+			rt.Skip("the place lies inside the object")
+		}
+		rest = left
+		if at >= end {
+			at -= end - start
+		}
+	}
+	inserted := taken
+	if taken != "" && !strings.HasSuffix(taken, "\n") {
+		inserted += "\n"
+	}
+	if taken != "" && at > 0 && rest[at-1] != '\n' {
+		inserted = "\n" + inserted
+	}
+	result := rest[:at] + inserted + rest[at:]
+	after[to] = &result
+	m.applyAll(rt, tool, args{"object": object, "to": place}, after)
 }
 
 // match returns a match object that expects the true number of matches,
