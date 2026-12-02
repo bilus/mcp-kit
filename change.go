@@ -1,7 +1,9 @@
 package mcpkit
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -33,9 +35,17 @@ func (a changeArgs) resolve(dir disk.Dir) ([]Change, error) {
 	if !exists && !a.Object.IsFile() {
 		return nil, fmt.Errorf("%s: no such file", path)
 	}
+	spans, err := a.Object.Spans(io.NewSectionReader(bytes.NewReader(old), 0, int64(len(old))))
+	if err != nil {
+		return nil, err
+	}
+	edits := make([]Edit, len(spans))
+	for i, s := range spans {
+		edits[i] = Edit{Start: s.Start, End: s.End, Text: a.Text}
+	}
 	replaced, err := a.Object.Replace(old, a.Text)
 	if err != nil {
 		return nil, err
 	}
-	return []Change{{Path: path, Old: old, New: replaced}}, nil
+	return []Change{{Path: path, Old: old, New: replaced, Edits: edits}}, nil
 }

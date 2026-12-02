@@ -19,6 +19,15 @@ type Change struct {
 	Old []byte
 	// New is nil for a file that the action removes.
 	New []byte
+	// Edits lists the spans of Old that differ in New, in order and without overlap.
+	Edits []Edit
+}
+
+// Edit replaces one span of a file's old content with a text.
+type Edit struct {
+	// Start and End are offsets in bytes; the span ends before End.
+	Start, End int64
+	Text       string
 }
 
 // Operation is one action of a client with the changes it will make.

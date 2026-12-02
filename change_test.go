@@ -1,6 +1,7 @@
 package mcpkit_test
 
 import (
+	"reflect"
 	"testing"
 
 	mcpkit "github.com/bilus/mcp-kit"
@@ -22,4 +23,18 @@ func TestChange_String(t *testing.T) {
 			t.Errorf("got %q, want %q", got, c.want)
 		}
 	}
+}
+
+func TestChange_Edits(t *testing.T) {
+	root := module(t, args{"a.txt": "one two one"})
+	two := 2
+	h := &spy{before: func(op mcpkit.Operation) error {
+		want := []mcpkit.Edit{{Start: 0, End: 3, Text: "1"}, {Start: 8, End: 11, Text: "1"}}
+		if got := op.Changes[0].Edits; !reflect.DeepEqual(got, want) {
+			t.Errorf("got the edits %v, want %v", got, want)
+		}
+		return nil
+	}}
+	mustCall(t, connect(t, root, nil, h), "change", args{"object": args{"file": "a.txt", "match": "one", "expect": two}, "text": "1"})
+	want(t, root, "a.txt", "1 two 1")
 }
