@@ -3,6 +3,8 @@ package mcpkit
 import (
 	"fmt"
 	"io"
+	"sort"
+	"strings"
 )
 
 // piece is a part of a file's content after a change: a span of the old
@@ -77,4 +79,46 @@ func replaced(content []piece, edits []Edit) ([]piece, error) {
 		out = append(append(out, content[i].slice(off, content[i].size())), content[i+1:]...)
 	}
 	return out, nil
+}
+
+// joined reads the parts of a content as one content.
+type joined struct {
+	parts []*io.SectionReader
+	// starts holds each part's offset in the content.
+	starts []int64
+}
+
+// join returns the content that the pieces make from the old content.
+func join(old *io.SectionReader, pieces []piece) *io.SectionReader {
+	var j joined
+	size := int64(0)
+	for _, p := range pieces {
+		part := p.source
+		switch {
+		case p.kept:
+			part = io.NewSectionReader(old, p.start, p.size())
+		case part == nil:
+			part = io.NewSectionReader(strings.NewReader(p.text), 0, p.size())
+		}
+		j.parts, j.starts = append(j.parts, part), append(j.starts, size)
+		size += p.size()
+	}
+	return io.NewSectionReader(j, 0, size)
+}
+
+func (j joined) ReadAt(b []byte, off int64) (int, error) {
+	// The first part that ends after the offset holds its byte.
+	i := sort.Search(len(j.parts), func(i int) bool { return j.starts[i]+j.parts[i].Size() > off })
+	n := 0
+	for ; i < len(j.parts) && n < len(b); i++ {
+		read, err := j.parts[i].ReadAt(b[n:], off+int64(n)-j.starts[i])
+		n += read
+		if err != nil && err != io.EOF {
+			return n, err
+		}
+	}
+	if n < len(b) {
+		return n, io.EOF
+	}
+	return n, nil
 }

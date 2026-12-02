@@ -72,20 +72,25 @@ func New(root string, hooks ...Hook) *mcp.Server {
 //
 // The reader fails for edits that overlap or lie outside the old content.
 func (c Change) New() io.Reader {
-	if c.Removed {
-		return strings.NewReader("")
+	content, err := c.content()
+	if err != nil {
+		return failed{err}
 	}
+	return content
+}
+
+// content returns the content after the action, which a reader can read at
+// any offset.
+func (c Change) content() (*io.SectionReader, error) {
 	old := c.oldContent()
-	var parts []io.Reader
-	at := int64(0)
-	for _, e := range c.Edits {
-		if e.Start < at || e.End < e.Start || e.End > old.Size() {
-			return failed{fmt.Errorf("the edit of bytes %d to %d overlaps another or lies outside the content", e.Start, e.End)}
-		}
-		parts = append(parts, io.NewSectionReader(old, at, e.Start-at), e.Replacement())
-		at = e.End
+	if c.Removed {
+		return join(old, nil), nil
 	}
-	return io.MultiReader(append(parts, io.NewSectionReader(old, at, old.Size()-at))...)
+	pieces, err := replaced([]piece{{kept: true, end: old.Size()}}, c.Edits)
+	if err != nil {
+		return nil, err
+	}
+	return join(old, pieces), nil
 }
 
 // Replacement returns a reader of what takes the span's place.
