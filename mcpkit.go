@@ -82,15 +82,11 @@ func (c Change) New() io.Reader {
 // content returns the content after the action, which a reader can read at
 // any offset.
 func (c Change) content() (*io.SectionReader, error) {
-	old := c.oldContent()
-	if c.Removed {
-		return join(old, nil), nil
-	}
-	pieces, err := replaced([]piece{{kept: true, end: old.Size()}}, c.Edits)
+	pieces, err := c.pieces()
 	if err != nil {
 		return nil, err
 	}
-	return join(old, pieces), nil
+	return join(c.oldContent(), pieces), nil
 }
 
 // Replacement returns a reader of what takes the span's place.

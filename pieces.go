@@ -38,6 +38,68 @@ func (p piece) slice(i, j int64) piece {
 	return piece{text: p.text[i:j]}
 }
 
+// pieces returns the parts of the content after the action, none for a
+// removed file.
+func (c Change) pieces() ([]piece, error) {
+	if c.Removed {
+		return nil, nil
+	}
+	return replaced([]piece{{kept: true, end: c.oldContent().Size()}}, c.Edits)
+}
+
+// then returns one change with the effect of c and of next after it. The
+// spans of next's edits are offsets in the content after c.
+func (c Change) then(next Change) (Change, error) {
+	size := c.oldContent().Size()
+	both := Change{Path: c.Path, Old: c.Old, Removed: next.Removed}
+	if next.Removed {
+		both.Edits = []Edit{{End: size}}
+		return both, nil
+	}
+	pieces, err := c.pieces()
+	if err == nil {
+		pieces, err = replaced(pieces, next.Edits)
+	}
+	both.Edits = edits(pieces, size)
+	return both, err
+}
+
+// edits returns the edits that make the pieces from an old content of the
+// given size.
+func edits(pieces []piece, size int64) []Edit {
+	var out, gap []Edit
+	// at is the end of the last span that the pieces keep.
+	at := int64(0)
+	// keep ends the gap before a kept span: its first edit takes the old
+	// content that the gap leaves out, and the others insert after it.
+	keep := func(start, end int64) {
+		if len(gap) == 0 && start > at {
+			gap = []Edit{{}}
+		}
+		for i := range gap {
+			gap[i].Start, gap[i].End = start, start
+		}
+		if len(gap) > 0 {
+			gap[0].Start = at
+		}
+		out, gap, at = append(out, gap...), nil, end
+	}
+	for _, p := range pieces {
+		if p.kept {
+			keep(p.start, p.end)
+			continue
+		}
+		// An edit holds one text, followed by one content.
+		if n := len(gap); n == 0 || gap[n-1].Source != nil {
+			gap = append(gap, Edit{})
+		}
+		last := &gap[len(gap)-1]
+		last.Text, last.Source = last.Text+p.text, p.source
+	}
+	keep(size, size)
+	return out
+}
+
 // replaced returns the pieces of a content after the edits, whose spans are
 // offsets in that content.
 func replaced(content []piece, edits []Edit) ([]piece, error) {
