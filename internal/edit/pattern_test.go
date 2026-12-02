@@ -1,0 +1,51 @@
+package edit_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/bilus/mcp-kit/internal/edit"
+)
+
+func TestSubstitute(t *testing.T) {
+	type subs = []edit.Substitution
+	cases := []struct {
+		name                          string
+		content, pattern, replacement string
+		want                          subs
+		err                           string
+	}{
+		{name: "each match in each line", content: "id1 id22\nid3\n", pattern: `id(\d+)`, replacement: "n$1",
+			want: subs{{edit.Span{0, 3}, "n1"}, {edit.Span{4, 8}, "n22"}, {edit.Span{9, 12}, "n3"}}},
+		{name: "a group before a letter", content: "ab\n", pattern: `(a)b`, replacement: "${1}x", want: subs{{edit.Span{0, 2}, "ax"}}},
+		{name: "the start of each line", content: "a\n\nb", pattern: `^`, replacement: "# ",
+			want: subs{{edit.Span{0, 0}, "# "}, {edit.Span{2, 2}, "# "}, {edit.Span{3, 3}, "# "}}},
+		{name: "the end of a line lies before its line end", content: "a\r\nb\n", pattern: `$`, replacement: ";",
+			want: subs{{edit.Span{1, 1}, ";"}, {edit.Span{4, 4}, ";"}}},
+		{name: "no match across a line end", content: "a\nb\n", pattern: `a\s*b`},
+		{name: "no line in an empty content", content: "", pattern: `^`},
+		{name: "a pattern with an error", content: "a", pattern: `(a`, err: "pattern: error parsing regexp: missing closing ): `(a`"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := edit.Substitute(strings.NewReader(c.content), c.pattern, c.replacement)
+			if text := errText(err); text != c.err {
+				t.Fatalf("got the error %q, want %q", text, c.err)
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestSubstitute_InALineLongerThanAChunk(t *testing.T) {
+	long := strings.Repeat("x", 100<<10)
+	got, err := edit.Substitute(strings.NewReader(long+"id7"+long+"\nid8"), `id(\d)`, "$1")
+	at := int64(len(long))
+	want := []edit.Substitution{{edit.Span{at, at + 3}, "7"}, {edit.Span{2*at + 4, 2*at + 7}, "8"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v (error %v), want %v", got, err, want)
+	}
+}
