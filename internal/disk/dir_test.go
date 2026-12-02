@@ -1,12 +1,15 @@
 package disk_test
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/bilus/mcp-kit/internal/disk"
 )
@@ -131,5 +134,21 @@ func TestDir_Glob(t *testing.T) {
 		if text := fmt.Sprint(err); !slices.Equal(got, c.want) || (err != nil || c.err != "") && text != c.err {
 			t.Errorf("%s: got %v (error %v), want %v (error %q)", c.pattern, got, err, c.want, c.err)
 		}
+	}
+}
+
+func TestDir_Write_OfAContentThatFails(t *testing.T) {
+	root := t.TempDir()
+	d := disk.Dir(root)
+	if err := d.Write("a.txt", strings.NewReader("old")); err != nil {
+		t.Fatal(err)
+	}
+	broken := io.MultiReader(strings.NewReader("ne"), iotest.ErrReader(errors.New("lost")))
+	if err := d.Write("a.txt", broken); err == nil || err.Error() != "write a.txt: lost" {
+		t.Errorf("got the error %v, want the reader's", err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "a.txt"))
+	if entries, _ := os.ReadDir(root); err != nil || string(got) != "old" || len(entries) != 1 {
+		t.Errorf("a.txt holds %q (error %v) among %d entries, want the old content alone", got, err, len(entries))
 	}
 }
