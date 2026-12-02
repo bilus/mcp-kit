@@ -52,7 +52,7 @@ All 15 sentences are drafted. Sentence 15 and the new text of sentence 13 date f
   `{"file": "a.go", "before": "text"}` and `{"file": "a.go", "after": "text"}`
   name the line that contains the text. `{"file": "a.go", "at": "start"}` and
   `{"file": "a.go", "at": "end"}` name the file's ends.
-- Destination: a position, or `{"file": "new/path"}` for a file object.
+- Destination: a position, or `{"file": "new/path"}`, a path without a file, which the server creates from the object.
 - Change: one file's old content with the edits of an action (`Path`, `Old`,
   `Edits`, `Removed`). `Old` is a reader, nil for a created file, and
   `New()` returns a reader of the content after the action.
@@ -90,8 +90,8 @@ hook, which runs in Run After hooks.
 | TestChange_ReplacesTheObject | 1 | skipped; failed without the skip |
 | TestDelete_RemovesTheObject | 2 | passes since stage 12 |
 | TestInsert_AddsTextAtThePosition | 3 | passes since stage 12 |
-| TestMove_TakesTheObjectToThePosition | 4 | skipped; failed without the skip |
-| TestCopy_RepeatsTheObjectAtThePosition | 5 | skipped; failed without the skip |
+| TestMove_TakesTheObjectToThePosition | 4 | passes since stage 16 |
+| TestCopy_RepeatsTheObjectAtThePosition | 5 | passes since stage 15 |
 | TestSubstitute_ReplacesEachMatchInTheFiles | 6 | skipped; failed without the skip |
 | TestObject_WithAnotherCountOfMatchesIsRefused | 7 | skipped; failed without the skip |
 | TestBatch_AppliesAllActionsOrNone | 8 | skipped; failed without the skip |
@@ -177,8 +177,8 @@ action, so no client can reach an unfinished action.
 | 12 | feature | Register the delete and insert tools | Glue for stages 10 and 11. | yes |
 | 13 | test | Add property tests: random valid actions against a model of the files, with hooks and journal | The three tools exist, and every later action joins the same state machine. | |
 | 14 | test | Add property tests for invalid actions and for spans at chunk borders | Stage 13 reached 379 lines with its seventh step. | |
-| 15 | feature | Add move and copy computations for text and for whole files | They need the objects of stages 2 and 10 and the positions of stage 11. | |
-| 16 | feature | Register the move and copy tools with restore on a failed write | Glue, and the first operation that writes two files. | |
+| 15 | feature | Add the copy tool, with edits that read their text from another content | They need the objects of stages 2 and 10 and the positions of stage 11. | |
+| 16 | feature | Add the move tool with restore on a failed write, and both tools in the state machine | Glue, and the first operation that writes two files. | |
 | 17 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
 | 18 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
 | 19 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
@@ -339,19 +339,26 @@ stages 12 and 17 repeat that trial for the new tools.
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 15.1 | Add the copy computation from an object to a position | feature | 50 |
-| 15.2 | Add the move computation, with one change when both are in one file | feature | 70 |
-| 15.3 | Add move and copy of a whole file to a path | feature | 50 |
-| 15.4 | Test move and copy inside one file, across files and for whole files | test | 100 |
+| 15.1 | Let an edit take its replacement from another content | feature | 35 |
+| 15.2 | Export Position.Offset, and add IsFile for a position without a place | refactor | 10 |
+| 15.3 | Register the copy tool: an object to a place on lines of its own, or to a new file | feature | 100 |
+| 15.4 | Test copy to places and new files, and its refusals | test | 45 |
+| 15.5 | Unskip the copy acceptance test | test | 5 |
 
 ### Stage 16
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 16.1 | Make apply restore changed, created and removed files when a later write fails | feature | 60 |
-| 16.2 | Test the restore with a destination that cannot be written | test | 50 |
-| 16.3 | Register the move and copy tools and document them | feature | 80 |
-| 16.4 | Unskip the move and copy acceptance tests | test | 5 |
+| 16.1 | Make apply restore the files that it changed when a later write fails | feature | 20 |
+| 16.2 | Register the move tool, with one change for a move inside one file | feature | 60 |
+| 16.3 | Test move inside one file, across files and for whole files | test | 45 |
+| 16.4 | Test that a failed change of the source restores the destination | test | 40 |
+| 16.5 | Unskip the move acceptance test, with a range in place of line numbers | test | 5 |
+| 16.6 | Document the copy and move tools and their destinations in the README | cleanup | 15 |
+| 16.7 | Let the state machine's actions change several files, and name its ranges and places | test | 80 |
+| 16.8 | Add an action that copies or moves lines and files, with take-out-then-insert as its model | test | 70 |
+| 16.9 | Add invalid copy and move calls to the state machine | test | 10 |
+| 16.10 | Record stages 15 and 16 in the plan | cleanup | 10 |
 
 ### Stage 17
 
@@ -393,6 +400,8 @@ stages 12 and 17 repeat that trial for the new tools.
 - Trial of 2026-12-02 after stage 12, Claude Code 2.1.273 with Haiku and the three tools alone. Run 1 (five tasks that named the anchors): all five calls had valid arguments. `delete` with `from` and `to: "}"` ended at the inner loop's brace and left a stray `}`; `insert` at the end left a last line without a line end. Steps 12.9 and 12.10 answer both. Run 2 (the file's text in the prompt, "remove the whole Debug function"): the model chose `lines: [11, 16]` for lines 16 to 21 and broke the file; the insert at the end was correct. The risk "A model takes a whole-line object for exact text" stays open in a new form: a model miscounts line numbers.
 - 2026-12-02, on the user's request: stage 13 adds property tests with `pgregory.net/rapid` (v1.3.0, from the local module cache). A state machine keeps a model of the files; each action picks an effect on the model first and derives the tool's arguments from it, with contents of arbitrary Unicode text. The properties: the disk equals the model after every valid action; an invalid action fails and changes no file; a hook sees the old and the new content, a refusal changes no file, and each call gives one After; the journal replays forwards and backwards; `Object.Spans` equals a search in memory. The property tests reached 483 lines, so they are stages 13 and 14, and the former stages 13 to 17 are now 15 to 19. Run of 2026-12-02 with `-rapid.checks=3000`: the three properties pass. Two planted defects at a chunk border and one in a range's end each made a property fail. The properties found no defect in the server. `move`, `copy` and `batch` join the machine in their own stages, with the properties: a failed batch changes no file, a valid batch equals its actions in sequence, and move equals copy plus delete.
 - 2026-12-02, the user's decision: the lines object is removed (steps 14.4 and 14.5). In the trial a model named lines 11 to 16 for lines 16 to 21, and Claude Code's own Edit tool writes by exact text alone and uses line numbers for reads only. A range and a match remain for whole lines and exact text.
+- Stages 15 and 16: the tools resolve their own edits, as delete and insert do, so stage 15 delivers copy and stage 16 move. `Edit.Source` is a reader of the replacing content, so a moved block and a copied file stay out of memory. One object goes to one destination: a match object with several matches is refused. A destination with a place inserts the object on lines of its own; a path alone must name no file, and the server creates it, so a text can become a new file and a file object's move is a rename. A file object may also go to a place. A move inside one file is one change with two edits; a place inside the object is refused. The destination is written first, and a failed write of the source puts it back. Planted defects: without the restore, the restore test fails; with the wrong order of a move's two edits, the state machine fails. A third one (a wrong line end for a last line moved to its own file's end) passed the state machine in 500 checks and fails the unit test "the whole text to the end of a file without a last line end".
+- The state machine's hook must not stop the test from the server's goroutine: with `t.Fatal` there, the handler ended without an answer and the client waited forever. The hook records a failed read in its view.
 
 ## Follow-ups
 
