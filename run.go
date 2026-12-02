@@ -117,6 +117,22 @@ func (c *contents) old(path string) (*io.SectionReader, error) {
 	return content.SectionReader, nil
 }
 
+// glob returns the files whose paths match the pattern.
+func (c *contents) glob(pattern string) ([]string, error) {
+	return c.dir.Glob(pattern)
+}
+
+// release closes a content that no change holds.
+func (c *contents) release(old *io.SectionReader) {
+	for i, content := range c.open {
+		if content.SectionReader == old {
+			_ = content.Close()
+			c.open = slices.Delete(c.open, i, i+1)
+			return
+		}
+	}
+}
+
 func (c *contents) close() {
 	for _, content := range c.open {
 		_ = content.Close()
