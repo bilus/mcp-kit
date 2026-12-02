@@ -359,6 +359,7 @@ stages 12 and 17 repeat that trial for the new tools.
 | 16.8 | Add an action that copies or moves lines and files, with take-out-then-insert as its model | test | 70 |
 | 16.9 | Add invalid copy and move calls to the state machine | test | 10 |
 | 16.10 | Record stages 15 and 16 in the plan | cleanup | 10 |
+| 16.11 | Record the trial of move and copy under Claude Code | cleanup | 5 |
 
 ### Stage 17
 
@@ -402,6 +403,7 @@ stages 12 and 17 repeat that trial for the new tools.
 - 2026-12-02, the user's decision: the lines object is removed (steps 14.4 and 14.5). In the trial a model named lines 11 to 16 for lines 16 to 21, and Claude Code's own Edit tool writes by exact text alone and uses line numbers for reads only. A range and a match remain for whole lines and exact text.
 - Stages 15 and 16: the tools resolve their own edits, as delete and insert do, so stage 15 delivers copy and stage 16 move. `Edit.Source` is a reader of the replacing content, so a moved block and a copied file stay out of memory. One object goes to one destination: a match object with several matches is refused. A destination with a place inserts the object on lines of its own; a path alone must name no file, and the server creates it, so a text can become a new file and a file object's move is a rename. A file object may also go to a place. A move inside one file is one change with two edits; a place inside the object is refused. The destination is written first, and a failed write of the source puts it back. Planted defects: without the restore, the restore test fails; with the wrong order of a move's two edits, the state machine fails. A third one (a wrong line end for a last line moved to its own file's end) passed the state machine in 500 checks and fails the unit test "the whole text to the end of a file without a last line end".
 - The state machine's hook must not stop the test from the server's goroutine: with `t.Fatal` there, the handler ended without an answer and the client waited forever. The hook records a failed read in its view.
+- Trial of 2026-12-02 after stage 16, Claude Code 2.1.273 with Haiku and the five tools, with the file's text in the prompt: move a function to another file, rename a file, copy a function into a new file. All four calls had valid arguments, and the ranges ended with anchors that hold line ends, such as `"\t}\n}"`. One call named a place in the missing file count.go; the server answered `count.go: no such file`, and the model repeated the call with the path alone. The files were correct; the moved function left the two empty lines around it in shop.go.
 
 ## Follow-ups
 
