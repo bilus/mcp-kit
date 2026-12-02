@@ -56,7 +56,6 @@ func TestMove_TakesTheObjectToThePosition(t *testing.T) {
 }
 
 func TestCopy_RepeatsTheObjectAtThePosition(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	mustCall(t, connect(t, root, nil), "copy", args{"object": args{"file": "a.txt", "match": "one\n"}, "to": args{"file": "a.txt", "at": "end"}})
 	want(t, root, "a.txt", poem+"one\n")
