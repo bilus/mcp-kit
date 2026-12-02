@@ -2,6 +2,7 @@ package edit_test
 
 import (
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -48,5 +49,19 @@ func TestSubstitute_InALineLongerThanAChunk(t *testing.T) {
 	want := []edit.Substitution{{edit.Span{at, at + 3}, "7"}, {edit.Span{2*at + 4, 2*at + 7}, "8"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v (error %v), want %v", got, err, want)
+	}
+}
+
+func TestSubstitute_AllocatesLittleForManyLines(t *testing.T) {
+	content := strings.Repeat("fifteen letters\n", 1<<19) + "needle\n"
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, err := edit.Substitute(strings.NewReader(content), "needle", "")
+	runtime.ReadMemStats(&after)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %v (error %v), want one match", got, err)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Errorf("the search in %d bytes allocated %d bytes, want at most 1 MiB", len(content), n)
 	}
 }

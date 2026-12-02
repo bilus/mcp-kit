@@ -26,9 +26,21 @@ func Substitute(content io.Reader, pattern, replacement string) ([]Substitution,
 	}
 	var found []Substitution
 	lines := bufio.NewReaderSize(content, chunk)
+	// long holds a line that is longer than the reader's buffer.
+	var long []byte
 	// start is the offset of the line's first byte in the content.
 	for start := int64(0); ; {
-		line, err := lines.ReadBytes('\n')
+		// The reader's own buffer holds the line, so a file of many lines
+		// needs no memory for each of them.
+		line, err := lines.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			long = append(long[:0], line...)
+			for err == bufio.ErrBufferFull {
+				line, err = lines.ReadSlice('\n')
+				long = append(long, line...)
+			}
+			line = long
+		}
 		if err != nil && err != io.EOF {
 			return nil, err
 		}
