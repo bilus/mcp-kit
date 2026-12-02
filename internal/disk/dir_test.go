@@ -1,8 +1,10 @@
 package disk_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,5 +104,32 @@ func TestContent_ReadAt_AfterClose(t *testing.T) {
 	}
 	if _, err := content.ReadAt(make([]byte, 1), 0); err == nil || err.Error() != "read a.txt: file already closed" {
 		t.Errorf("got the error %v, want one with the relative path", err)
+	}
+}
+
+func TestDir_Glob(t *testing.T) {
+	d := disk.Dir(t.TempDir())
+	for _, name := range []string{"a.txt", "b.txt", "c.go", "sub/d.txt", "dir.txt/e.go"} {
+		if err := d.Write(name, strings.NewReader("")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		pattern string
+		want    []string
+		err     string
+	}{
+		{pattern: "*.txt", want: []string{"a.txt", "b.txt"}},
+		{pattern: "./a.txt", want: []string{"a.txt"}},
+		{pattern: "*/*.txt", want: []string{"sub/d.txt"}},
+		{pattern: "none.*"},
+		{pattern: "../*"},
+		{pattern: "[", err: "[: syntax error in pattern"},
+	}
+	for _, c := range cases {
+		got, err := d.Glob(c.pattern)
+		if text := fmt.Sprint(err); !slices.Equal(got, c.want) || (err != nil || c.err != "") && text != c.err {
+			t.Errorf("%s: got %v (error %v), want %v (error %q)", c.pattern, got, err, c.want, c.err)
+		}
 	}
 }

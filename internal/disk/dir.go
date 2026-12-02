@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 )
 
@@ -66,6 +67,22 @@ func (d Dir) Write(path string, content io.Reader) error {
 		return fmt.Errorf("write %s: %w", path, unwrapPath(err))
 	}
 	return nil
+}
+
+// Glob returns the files whose paths match the pattern of [path.Match].
+func (d Dir) Glob(pattern string) ([]string, error) {
+	// fs.Glob takes no path that starts with a dot and a slash.
+	names, err := fs.Glob(os.DirFS(string(d)), path.Clean(pattern))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", pattern, err)
+	}
+	var files []string
+	for _, name := range names {
+		if info, err := os.Stat(d.abs(name)); err == nil && info.Mode().IsRegular() {
+			files = append(files, name)
+		}
+	}
+	return files, nil
 }
 
 // Close ends the reads of the content.
