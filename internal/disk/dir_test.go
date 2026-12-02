@@ -90,3 +90,17 @@ func TestDir_Open_Error(t *testing.T) {
 		t.Errorf("got the error %v for a directory", err)
 	}
 }
+
+func TestContent_ReadAt_AfterClose(t *testing.T) {
+	d := disk.Dir(t.TempDir())
+	if err := d.Write("a.txt", strings.NewReader("x")); err != nil {
+		t.Fatal(err)
+	}
+	content, _, err := d.Open("a.txt")
+	if err != nil || content.Close() != nil {
+		t.Fatal(err)
+	}
+	if _, err := content.ReadAt(make([]byte, 1), 0); err == nil || err.Error() != "read a.txt: file already closed" {
+		t.Errorf("got the error %v, want one with the relative path", err)
+	}
+}

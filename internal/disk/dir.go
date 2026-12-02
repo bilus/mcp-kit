@@ -37,7 +37,7 @@ func (d Dir) Open(path string) (*Content, bool, error) {
 	if err != nil {
 		return nil, false, errors.Join(fmt.Errorf("read %s: %w", path, unwrapPath(err)), f.Close())
 	}
-	return &Content{SectionReader: io.NewSectionReader(f, 0, info.Size()), file: f}, true, nil
+	return &Content{SectionReader: io.NewSectionReader(relative{f: f, path: path}, 0, info.Size()), file: f}, true, nil
 }
 
 // Write replaces the file's content in one rename, creating the file and its
@@ -79,6 +79,20 @@ func (d Dir) Remove(path string) error {
 		return fmt.Errorf("remove %s: %w", path, unwrapPath(err))
 	}
 	return nil
+}
+
+// relative reads a file and names its relative path in an error.
+type relative struct {
+	f    *os.File
+	path string
+}
+
+func (r relative) ReadAt(p []byte, off int64) (int, error) {
+	n, err := r.f.ReadAt(p, off)
+	if err != nil && err != io.EOF {
+		err = fmt.Errorf("read %s: %w", r.path, unwrapPath(err))
+	}
+	return n, err
 }
 
 func (d Dir) abs(path string) string {
