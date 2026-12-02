@@ -1,8 +1,13 @@
 package edit
 
+import (
+	"bytes"
+	"io"
+)
+
 // Replace returns content with each place that the object selects replaced by text.
 func (o Object) Replace(content []byte, text string) ([]byte, error) {
-	spans, err := o.Spans(content)
+	spans, err := o.Spans(io.NewSectionReader(bytes.NewReader(content), 0, int64(len(content))))
 	if err != nil {
 		return nil, err
 	}
@@ -13,7 +18,7 @@ func (o Object) Replace(content []byte, text string) ([]byte, error) {
 // order and do not overlap.
 func splice(content []byte, spans []Span, text []byte) []byte {
 	out := make([]byte, 0, len(content)+len(spans)*len(text))
-	at := 0
+	at := int64(0)
 	for _, s := range spans {
 		out = append(out, content[at:s.Start]...)
 		out = append(out, text...)

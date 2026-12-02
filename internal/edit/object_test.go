@@ -1,7 +1,9 @@
 package edit_test
 
 import (
+	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/bilus/mcp-kit/internal/edit"
@@ -29,7 +31,7 @@ func TestObject_Spans(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := c.object.Spans([]byte(c.content))
+			got, err := c.object.Spans(section(c.content))
 			if text := errText(err); text != c.err {
 				t.Fatalf("got the error %q, want %q", text, c.err)
 			}
@@ -38,6 +40,22 @@ func TestObject_Spans(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestObject_Spans_AcrossChunks(t *testing.T) {
+	// The first match crosses the border of the first chunk of 64 KiB.
+	const border = 64 << 10
+	two := 2
+	content := strings.Repeat("n", border-3) + "needle" + strings.Repeat("e", border) + "needle"
+	got, err := edit.Object{File: "a", Match: "needle", Expect: &two}.Spans(section(content))
+	want := []edit.Span{{border - 3, border + 3}, {2*border + 3, 2*border + 9}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v (error %v), want %v", got, err, want)
+	}
+}
+
+func section(content string) *io.SectionReader {
+	return io.NewSectionReader(strings.NewReader(content), 0, int64(len(content)))
 }
 
 func errText(err error) string {
