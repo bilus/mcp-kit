@@ -94,7 +94,7 @@ hook, which runs in Run After hooks.
 | TestCopy_RepeatsTheObjectAtThePosition | 5 | passes since stage 15 |
 | TestSubstitute_ReplacesEachMatchInTheFiles | 6 | passes since stage 17 |
 | TestObject_WithAnotherCountOfMatchesIsRefused | 7 | skipped; failed without the skip |
-| TestBatch_AppliesAllActionsOrNone | 8 | skipped; failed without the skip |
+| TestBatch_AppliesAllActionsOrNone | 8 | passes since stage 19 |
 | TestHook_SeesTheChangesBeforeAnyWrite | 9 | skipped; failed without the skip |
 | TestHook_RefusalLeavesFilesUnchanged | 10 | skipped; failed without the skip |
 | TestHook_LearnsTheOutcome | 11 | skipped; failed without the skip |

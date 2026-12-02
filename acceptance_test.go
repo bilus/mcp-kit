@@ -76,7 +76,6 @@ func TestObject_WithAnotherCountOfMatchesIsRefused(t *testing.T) {
 }
 
 func TestBatch_AppliesAllActionsOrNone(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem, "b.txt": poem})
 	first := args{"action": "delete", "object": args{"file": "a.txt", "match": "one\n"}}
 	if _, failed := call(t, connect(t, root, nil), "batch", args{"actions": []args{first, {"action": "delete", "object": args{"file": "b.txt", "match": "missing"}}}}); !failed {

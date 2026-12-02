@@ -3,8 +3,6 @@
 A Go library and a command that serve file actions over MCP. Every action
 passes through hooks, which can refuse it, ask the user, log it or record it.
 
-Status: `batch` is planned in `docs/plans/2026-12-01-file-actions.md`.
-
 ## The command
 
 ```sh
@@ -32,7 +30,7 @@ claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 `insert` adds whole lines at a position. `copy` inserts a copy of an object
 at a position, and `move` also takes the object out of its source.
 `substitute` replaces each match of a regular expression in the files that
-a glob matches.
+a glob matches. `batch` applies several actions as one operation.
 
 ```json
 {"object": {"file": "main.go", "match": "oldName"}, "text": "newName"}
@@ -41,6 +39,7 @@ a glob matches.
 {"object": {"file": "main.go", "from": "func help(", "to": "\n}\n"}, "to": {"file": "help.go", "at": "end"}}
 {"object": {"file": "old.go"}, "to": {"file": "new.go"}}
 {"object": {"file": "*.go"}, "pattern": "oldName\\((\\w+)\\)", "replacement": "newName(ctx, $1)"}
+{"actions": [{"action": "delete", "object": {"file": "a.go", "match": "old\n"}}, {"action": "insert", "at": {"file": "a.go", "at": "end"}, "text": "new"}]}
 ```
 
 | Object | Selects |
@@ -75,6 +74,12 @@ or `cmd/*/main.go`; `*` stays inside one directory. In the replacement,
 `$1` or `${1}` stands for the first group and `$$` for a dollar sign. The
 files must hold a match, and `expect` names the total of all files. A file
 without a match is no part of the operation.
+
+An entry of a `batch` holds a tool's name as `action`, beside that tool's
+arguments. The server resolves the actions in their order, and each one
+finds the files as the actions before it leave them. When one action does
+not resolve, or a hook refuses, no file changes. The hooks get one
+operation, with one change for each file.
 
 `insert` adds a line end to a text that lacks one.
 It needs an existing file; `change` with a file object creates one.
