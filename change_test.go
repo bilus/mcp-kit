@@ -3,6 +3,7 @@ package mcpkit_test
 import (
 	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	mcpkit "github.com/bilus/mcp-kit"
@@ -70,5 +71,14 @@ func TestChange_AnswersWithTheLineCounts(t *testing.T) {
 	text, failed := call(t, connect(t, root, nil), "change", args{"object": args{"file": "a.txt", "match": "two\n"}, "text": ""})
 	if failed || text != "a.txt: 4 lines, now 3" {
 		t.Errorf("got %q, failed %v", text, failed)
+	}
+}
+
+func TestChange_New_OfAContentShorterThanItsSize(t *testing.T) {
+	// The file lost bytes after the action resolved its edits.
+	short := io.NewSectionReader(strings.NewReader("ab"), 0, 4)
+	c := mcpkit.Change{Path: "a", Old: short, Edits: []mcpkit.Edit{{Start: 0, End: 1, Text: "X"}}}
+	if got, err := io.ReadAll(c.New()); err != io.ErrUnexpectedEOF {
+		t.Errorf("got %q (error %v), want the error %v", got, err, io.ErrUnexpectedEOF)
 	}
 }

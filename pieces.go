@@ -173,8 +173,15 @@ func (j joined) ReadAt(b []byte, off int64) (int, error) {
 	i := sort.Search(len(j.parts), func(i int) bool { return j.starts[i]+j.parts[i].Size() > off })
 	n := 0
 	for ; i < len(j.parts) && n < len(b); i++ {
-		read, err := j.parts[i].ReadAt(b[n:], off+int64(n)-j.starts[i])
+		at := off + int64(n) - j.starts[i]
+		want := min(int64(len(b)-n), j.parts[i].Size()-at)
+		read, err := j.parts[i].ReadAt(b[n:n+int(want)], at)
 		n += read
+		// A part that ends before its size has lost bytes since the action
+		// resolved, so the content is no longer the one that the edits fit.
+		if int64(read) < want && (err == nil || err == io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
 		if err != nil && err != io.EOF {
 			return n, err
 		}

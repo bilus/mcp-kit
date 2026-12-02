@@ -90,3 +90,10 @@ func errText(err error) string {
 	}
 	return err.Error()
 }
+
+func TestObject_Spans_OfAContentShorterThanItsSize(t *testing.T) {
+	short := io.NewSectionReader(strings.NewReader("one"), 0, 10)
+	if got, err := (edit.Object{File: "a", From: "o", To: "e"}).Spans(short); err == nil {
+		t.Errorf("got %v, want an error for the missing bytes", got)
+	}
+}

@@ -35,6 +35,10 @@ func lineEnd(content *io.SectionReader, at int64) (int64, error) {
 		if err != nil && err != io.EOF {
 			return 0, err
 		}
+		// A content that ends before its size would never reach it.
+		if n == 0 {
+			return 0, io.ErrUnexpectedEOF
+		}
 		at += int64(n)
 	}
 	return content.Size(), nil
