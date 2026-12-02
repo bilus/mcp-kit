@@ -28,19 +28,33 @@ For Claude Code, from the project's directory:
 claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 ```
 
-## The change tool
+## The tools
 
-`change` replaces an object with text.
+`change` replaces an object with text, `delete` removes an object, and
+`insert` adds whole lines at a position.
 
 ```json
 {"object": {"file": "main.go", "match": "oldName"}, "text": "newName"}
+{"object": {"file": "main.go", "from": "func old(", "to": "\n}\n"}}
+{"at": {"file": "main.go", "after": "import ("}, "text": "\t\"fmt\""}
 ```
 
 | Object | Selects |
 | --- | --- |
-| `{"file": "a.go"}` | The whole file. `change` creates a missing file. |
+| `{"file": "a.go"}` | The whole file. `change` creates a missing file, and `delete` removes the file. |
 | `{"file": "a.go", "match": "text"}` | That exact text, which must occur once. |
 | `{"file": "a.go", "match": "text", "expect": 3}` | That exact text, which must occur 3 times. |
+| `{"file": "a.go", "from": "text", "to": "text"}` | Whole lines: from the line that contains `from`, which must occur once, through the line of the first `to` after it. |
+| `{"file": "a.go", "lines": [3, 7]}` | Whole lines 3 through 7, counted from 1. |
+
+| Position | Place |
+| --- | --- |
+| `{"file": "a.go", "before": "text"}` | Before the line that contains the text, which must occur once. |
+| `{"file": "a.go", "after": "text"}` | After that line. |
+| `{"file": "a.go", "at": "start"}`, `{"file": "a.go", "at": "end"}` | The file's first or last place. |
+
+`insert` adds a line end to a text that would otherwise join another line.
+It needs an existing file; `change` with a file object creates one.
 
 A match that occurs another number of times is an error, and no file changes.
 
