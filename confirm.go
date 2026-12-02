@@ -1,9 +1,11 @@
 package mcpkit
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -16,7 +18,10 @@ import (
 // call with the answer. An answer counts only for the same question about
 // the same changes.
 func (op Operation) Confirm(question string) error {
-	id := op.questionID(question)
+	id, err := op.questionID(question)
+	if err != nil {
+		return err
+	}
 	answer, ok := op.answers[id].(*mcp.ElicitResult)
 	if !ok {
 		return &unanswered{id: id, question: question}
@@ -29,15 +34,20 @@ func (op Operation) Confirm(question string) error {
 
 // questionID names a question about the operation's exact changes, so that
 // an answer cannot approve other content.
-func (op Operation) questionID(question string) string {
+func (op Operation) questionID(question string) (string, error) {
 	h := sha256.New()
-	for _, part := range [][]byte{[]byte(op.Action), []byte(question)} {
-		fmt.Fprintf(h, "%d:%s", len(part), part)
-	}
+	fmt.Fprintf(h, "%q%q", op.Action, question)
 	for _, c := range op.Changes {
-		fmt.Fprintf(h, "%d:%s%d:%s%d:%s%t%t", len(c.Path), c.Path, len(c.Old), c.Old, len(c.New), c.New, c.Old == nil, c.New == nil)
+		// The edits and the old content fix the new content.
+		fmt.Fprintf(h, "%q%t%t%d:", c.Path, c.Old == nil, c.New == nil, len(c.Old))
+		if _, err := io.Copy(h, bytes.NewReader(c.Old)); err != nil {
+			return "", fmt.Errorf("read %s: %w", c.Path, err)
+		}
+		for _, e := range c.Edits {
+			fmt.Fprintf(h, "%d-%d%q", e.Start, e.End, e.Text)
+		}
 	}
-	return hex.EncodeToString(h.Sum(nil)[:12])
+	return hex.EncodeToString(h.Sum(nil)[:12]), nil
 }
 
 // unanswered is the error of a question that the user has not seen.
