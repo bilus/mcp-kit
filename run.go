@@ -112,8 +112,9 @@ func restore(dir disk.Dir, c Change) error {
 // contents opens the files of one operation and closes them together. In a
 // batch it also holds the changes of the actions so far.
 type contents struct {
-	dir  disk.Dir
-	open []*disk.Content
+	dir disk.Dir
+	// open holds each file that the operation has opened, by its clean path.
+	open map[string]*disk.Content
 	// staged holds one change for each file that an action has changed, by
 	// its clean path, and paths holds those paths in their first order.
 	staged map[string]Change
@@ -123,18 +124,32 @@ type contents struct {
 // old returns the file's content after the staged changes, and nil for a
 // file that does not exist.
 func (c *contents) old(name string) (*io.SectionReader, error) {
-	if staged, ok := c.staged[path.Clean(name)]; ok {
+	key := path.Clean(name)
+	if staged, ok := c.staged[key]; ok {
 		if staged.Removed {
 			return nil, nil
 		}
 		return staged.content()
 	}
+	// After the removal of a file, no file is below its path.
+	for dir := path.Dir(key); dir != "." && dir != "/"; dir = path.Dir(dir) {
+		if c.staged[dir].Removed {
+			return nil, nil
+		}
+	}
+	// Many actions of a batch may read one file, which needs one open file.
+	if content, ok := c.open[key]; ok {
+		return io.NewSectionReader(content, 0, content.Size()), nil
+	}
 	content, exists, err := c.dir.Open(name)
 	if err != nil || !exists {
 		return nil, err
 	}
-	c.open = append(c.open, content)
-	return content.SectionReader, nil
+	if c.open == nil {
+		c.open = map[string]*disk.Content{}
+	}
+	c.open[key] = content
+	return io.NewSectionReader(content, 0, content.Size()), nil
 }
 
 // stage adds an action's changes, whose old contents came from old.
@@ -143,12 +158,15 @@ func (c *contents) stage(changes []Change) error {
 		name := path.Clean(next.Path)
 		staged, ok := c.staged[name]
 		if !ok {
-			c.paths = append(c.paths, name)
 			staged = Change{Path: next.Path, Old: next.Old}
 		}
 		both, err := staged.then(next)
 		if err != nil {
 			return err
+		}
+		// A refused change leaves no trace, so the path joins the list here.
+		if !ok {
+			c.paths = append(c.paths, name)
 		}
 		if c.staged == nil {
 			c.staged = map[string]Change{}
@@ -190,14 +208,13 @@ func (c *contents) glob(pattern string) ([]string, error) {
 	return files, nil
 }
 
-// release closes a content that no change holds.
-func (c *contents) release(old *io.SectionReader) {
-	for i, content := range c.open {
-		if content.SectionReader == old {
-			_ = content.Close()
-			c.open = slices.Delete(c.open, i, i+1)
-			return
-		}
+// release closes a file that no change of the operation reads.
+func (c *contents) release(name string) {
+	key := path.Clean(name)
+	// A staged change of another file may hold a part of this file.
+	if content, ok := c.open[key]; ok && len(c.paths) == 0 {
+		_ = content.Close()
+		delete(c.open, key)
 	}
 }
 

@@ -49,7 +49,7 @@ func (a substituteArgs) resolve(open *contents) ([]Change, error) {
 		}
 		if len(found) == 0 {
 			// A glob can match more files than a process may hold open.
-			open.release(c.Old)
+			open.release(path)
 			continue
 		}
 		for _, f := range found {

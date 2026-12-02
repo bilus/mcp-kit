@@ -50,6 +50,12 @@ func TestBatch(t *testing.T) {
 			want: args{"a.txt": "two\nthree\nfour\n", "b.txt": nil}, changed: []string{"a.txt"}},
 		{name: "a removed file is gone for a later action",
 			actions: []args{{"action": "delete", "object": args{"file": "a.txt"}}, remove("one")}, err: "action 2 (delete): a.txt: no such file"},
+		{name: "a file below the path of a file that the batch removes",
+			actions: []args{
+				{"action": "delete", "object": args{"file": "a.txt"}},
+				{"action": "change", "object": args{"file": "a.txt/b"}, "text": "new\n"},
+			},
+			want: args{"a.txt/b": "new\n"}, changed: []string{"a.txt", "a.txt/b"}},
 		{name: "no action", actions: []args{}, err: "batch needs actions"},
 		{name: "an unknown action", actions: []args{{"action": "rename"}},
 			err: "action 1 (rename): no such action; a batch takes change, delete, insert, copy, move and substitute"},
