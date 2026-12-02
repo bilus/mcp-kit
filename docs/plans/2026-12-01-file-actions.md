@@ -180,8 +180,9 @@ action, so no client can reach an unfinished action.
 | 15 | feature | Add the copy tool, with edits that read their text from another content | They need the objects of stages 2 and 10 and the positions of stage 11. | |
 | 16 | feature | Add the move tool with restore on a failed write, and both tools in the state machine | Glue, and the first operation that writes two files. | |
 | 17 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
-| 18 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
-| 19 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
+| 18 | test | Add substitute and the pattern object to the state machine | Stage 17 reached 368 lines with its seventh step. | |
+| 19 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
+| 20 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
 
 Reductions taken: none. Until stage 16 every registered tool changes one
 file per operation, so no restore is needed before it.
@@ -365,26 +366,38 @@ stages 12 and 17 repeat that trial for the new tools.
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 17.1 | Add the pattern object for matches of a regular expression | feature | 50 |
-| 17.2 | Add the substitute computation over the files that a glob matches | feature | 70 |
-| 17.3 | Test substitute with groups, an expected total and a glob that matches no file | test | 90 |
-| 17.4 | Register and document the substitute tool, and unskip its acceptance test | feature | 70 |
+| 17.1 | Add Substitute, which finds a pattern's matches inside lines and expands a replacement | feature | 50 |
+| 17.2 | Test Substitute with groups, line starts and ends, and a long line | test | 51 |
+| 17.3 | Add the pattern object for the matches of a regular expression | feature | 55 |
+| 17.4 | Add Dir.Glob for the files that a pattern matches | feature | 46 |
+| 17.5 | Register the substitute tool for the files that a glob matches | feature | 85 |
+| 17.6 | Test substitute with groups, an expected total and a glob that matches no file | test | 63 |
+| 17.7 | Document the substitute tool and unskip its acceptance test | cleanup | 18 |
 
 ### Stage 18
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 18.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
-| 18.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
-| 18.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
-| 18.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+| 18.1 | Trim a carriage return from a line's text only before a line end | fix | 6 |
+| 18.2 | Add substitute and the pattern object to the state machine, with a search per line as its model | test | 63 |
+| 18.3 | Add invalid substitute calls to the state machine | test | 13 |
+| 18.4 | Record stages 17 and 18 in the plan | cleanup | 40 |
 
 ### Stage 19
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 19.1 | Move each action's computation into a file of its own | refactor | 100 |
-| 19.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
+| 19.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
+| 19.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
+| 19.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
+| 19.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+
+### Stage 20
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 20.1 | Move each action's computation into a file of its own | refactor | 100 |
+| 20.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
 
 ## Changes to the plan
 
@@ -404,12 +417,15 @@ stages 12 and 17 repeat that trial for the new tools.
 - Stages 15 and 16: the tools resolve their own edits, as delete and insert do, so stage 15 delivers copy and stage 16 move. `Edit.Source` is a reader of the replacing content, so a moved block and a copied file stay out of memory. One object goes to one destination: a match object with several matches is refused. A destination with a place inserts the object on lines of its own; a path alone must name no file, and the server creates it, so a text can become a new file and a file object's move is a rename. A file object may also go to a place. A move inside one file is one change with two edits; a place inside the object is refused. The destination is written first, and a failed write of the source puts it back. Planted defects: without the restore, the restore test fails; with the wrong order of a move's two edits, the state machine fails. A third one (a wrong line end for a last line moved to its own file's end) passed the state machine in 500 checks and fails the unit test "the whole text to the end of a file without a last line end".
 - The state machine's hook must not stop the test from the server's goroutine: with `t.Fatal` there, the handler ended without an answer and the client waited forever. The hook records a failed read in its view.
 - Trial of 2026-12-02 after stage 16, Claude Code 2.1.273 with Haiku and the five tools, with the file's text in the prompt: move a function to another file, rename a file, copy a function into a new file. All four calls had valid arguments, and the ranges ended with anchors that hold line ends, such as `"\t}\n}"`. One call named a place in the missing file count.go; the server answered `count.go: no such file`, and the model repeated the call with the path alone. The files were correct; the moved function left the two empty lines around it in shop.go.
+- Stages 17 and 18: a pattern matches inside one line and never a line end, as in sed and vim, so `^` and `$` name each line's start and end. Go's `regexp` reads a stream for the first match alone, and a search that starts again after each match loses the text before it, which `^` and `\b` need; a search per line needs neither. A glob has the syntax of Go's `path.Match`, where `*` stays inside one directory. `substitute` refuses files without any match, and a file without a match is no part of the operation; the server closes such a file at once. The tool's computation is in the tool, as for delete and insert. Stage 17 reached 448 lines with the state machine's steps, so they are stage 18, and the former stages 18 and 19 are now 19 and 20. Planted defect: a match that ends after its first byte fails the state machine in its second test.
 
 ## Follow-ups
 
 - Refuse a path outside the root in the server itself. Until then a hook can refuse the change of such a file, but not its read.
 - Let a hook replace an operation's changes, besides refusing them.
 - Stream the texts of the journal. `Record` holds each edit's removed and inserted text in memory, so a replaced file of 1 GB needs that much.
+- `**` in a glob, for the files of a whole tree, with a rule for directories such as `.git`.
+- `substitute` holds one open file for each file that it changes, so the operating system's limit of open files bounds one operation.
 - Objects for a language's syntax, such as a Go function by name.
 - Settings for Claude Code that deny Edit, Write and shell commands that write files, so all changes go through this server.
 - File modes, symbolic links and files that are not UTF-8.
