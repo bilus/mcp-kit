@@ -45,10 +45,9 @@ func TestInsert_AddsTextAtThePosition(t *testing.T) {
 }
 
 func TestMove_TakesTheObjectToThePosition(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem, "b.txt": "zero\n"})
 	cs := connect(t, root, nil)
-	mustCall(t, cs, "move", args{"object": args{"file": "a.txt", "lines": []int{2, 3}}, "to": args{"file": "b.txt", "at": "end"}})
+	mustCall(t, cs, "move", args{"object": args{"file": "a.txt", "from": "two", "to": "three"}, "to": args{"file": "b.txt", "at": "end"}})
 	mustCall(t, cs, "move", args{"object": args{"file": "a.txt"}, "to": args{"file": "sub/c.txt"}})
 	want(t, root, "b.txt", "zero\ntwo\nthree\n")
 	want(t, root, "sub/c.txt", "one\nfour\n")
