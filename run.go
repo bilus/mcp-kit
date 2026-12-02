@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path"
 	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -101,15 +102,27 @@ func restore(dir disk.Dir, c Change) error {
 	return dir.Write(c.Path, c.oldContent())
 }
 
-// contents opens the files of one operation and closes them together.
+// contents opens the files of one operation and closes them together. In a
+// batch it also holds the changes of the actions so far.
 type contents struct {
 	dir  disk.Dir
 	open []*disk.Content
+	// staged holds one change for each file that an action has changed, by
+	// its clean path, and paths holds those paths in their first order.
+	staged map[string]Change
+	paths  []string
 }
 
-// old returns the file's content, and nil for a file that does not exist.
-func (c *contents) old(path string) (*io.SectionReader, error) {
-	content, exists, err := c.dir.Open(path)
+// old returns the file's content after the staged changes, and nil for a
+// file that does not exist.
+func (c *contents) old(name string) (*io.SectionReader, error) {
+	if staged, ok := c.staged[path.Clean(name)]; ok {
+		if staged.Removed {
+			return nil, nil
+		}
+		return staged.content()
+	}
+	content, exists, err := c.dir.Open(name)
 	if err != nil || !exists {
 		return nil, err
 	}
@@ -117,9 +130,57 @@ func (c *contents) old(path string) (*io.SectionReader, error) {
 	return content.SectionReader, nil
 }
 
-// glob returns the files whose paths match the pattern.
+// stage adds an action's changes, whose old contents came from old.
+func (c *contents) stage(changes []Change) error {
+	for _, next := range changes {
+		name := path.Clean(next.Path)
+		staged, ok := c.staged[name]
+		if !ok {
+			c.paths = append(c.paths, name)
+			staged = Change{Path: next.Path, Old: next.Old}
+		}
+		both, err := staged.then(next)
+		if err != nil {
+			return err
+		}
+		if c.staged == nil {
+			c.staged = map[string]Change{}
+		}
+		c.staged[name] = both
+	}
+	return nil
+}
+
+// changes returns the staged changes, without the files that one action
+// created and a later one removed.
+func (c *contents) changes() []Change {
+	var changes []Change
+	for _, name := range c.paths {
+		if staged := c.staged[name]; staged.Old != nil || !staged.Removed {
+			changes = append(changes, staged)
+		}
+	}
+	return changes
+}
+
+// glob returns the files whose paths match the pattern, after the staged
+// changes.
 func (c *contents) glob(pattern string) ([]string, error) {
-	return c.dir.Glob(pattern)
+	files, err := c.dir.Glob(pattern)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range c.paths {
+		staged := c.staged[name]
+		switch matches, _ := path.Match(path.Clean(pattern), name); {
+		case staged.Removed:
+			files = slices.DeleteFunc(files, func(file string) bool { return file == name })
+		case staged.Old == nil && matches:
+			files = append(files, name)
+		}
+	}
+	slices.Sort(files)
+	return files, nil
 }
 
 // release closes a content that no change holds.
