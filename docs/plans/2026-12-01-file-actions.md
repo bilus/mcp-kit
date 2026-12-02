@@ -20,10 +20,11 @@ an MCP client, such as Claude Code.
 10. If a hook's `Before` returns an error, then the server shall change no file and return that error's text to the client.
 11. When an action is applied, refused or fails, the server shall call `After` of each hook with the outcome.
 12. Where the Approve hook is registered, the server shall ask the user through the client, naming each path, and apply the operation only when the user accepts.
-13. Where the Record hook is registered, the server shall append one JSON line per applied operation, with its action and each file's content before and after.
+13. Where the Record hook is registered, the server shall append one JSON line per applied operation, with its action and each file's edits: the offsets, the removed text and the inserted text.
 14. Where the Log hook is registered, the server shall log one record per operation, with its action, its paths and its outcome.
+15. When a client changes a match in a file of 64 MB, the server shall allocate less than 1 MB of memory.
 
-All 14 sentences are drafted.
+All 15 sentences are drafted. Sentence 15 and the new text of sentence 13 date from 2026-12-02.
 
 ## Vocabulary and semantics
 
@@ -100,6 +101,7 @@ hook, which runs in Run After hooks.
 | TestApprove_AppliesOnlyAfterTheUsersYes | 12 | skipped; failed without the skip |
 | TestRecord_AppendsOneEntryPerAppliedOperation | 13 | skipped; failed without the skip |
 | TestLog_WritesOneLinePerOperation | 14 | skipped; failed without the skip |
+| TestChange_OfALargeFileAllocatesLittle | 15 | skipped; see Changes to the plan for its failure |
 
 The tests are in `acceptance_test.go` and call the server through the
 SDK's client over an in-memory transport. Run of 2026-12-01 with the skip
@@ -128,9 +130,9 @@ a failed write, the journal's fields.
 | Risk | Why it is risky | Milestone |
 | --- | --- | --- |
 | The client does not support elicitation | Approve asks the user with an MCP elicitation, and not every client implements it | 1 with the SDK's client: settled, see Changes to the plan. 2 with Claude Code: open |
-| A model sends an object that mixes two kinds | One argument holds five kinds of object, told apart by their fields | 2 for file and match objects; the reviews at stages 10 and 13 repeat the trial for the later kinds |
-| An operation on several files is applied in part | Each file is written on its own, so `move`, `substitute` and `batch` have no single commit | 4 and 5: all changes are computed and given to the hooks before the first write, and a failed write restores the files already changed, as far as the file system allows |
-| A model takes a whole-line object for exact text | `match` selects exact text, `range` and `lines` select whole lines | 3 |
+| A model sends an object that mixes two kinds | One argument holds five kinds of object, told apart by their fields | 2 for file and match objects; the reviews at stages 12 and 15 repeat the trial for the later kinds |
+| An operation on several files is applied in part | Each file is written on its own, so `move`, `substitute` and `batch` have no single commit | 5 and 6: all changes are computed and given to the hooks before the first write, and a failed write restores the files already changed, as far as the file system allows |
+| A model takes a whole-line object for exact text | `match` selects exact text, `range` and `lines` select whole lines | 4 |
 
 ## Why this order
 
@@ -149,9 +151,10 @@ regular expression in other commands).
 | --- | --- | --- | --- | --- |
 | 1 | A client changes a match or a whole file, and a hook refuses or approves it | 1, 7, 9, 10, 11, 12 | Core: one action through every process of the flow, with the approval risk. | 1-5 |
 | 2 | The user runs the server under Claude Code with a log and a journal | 13, 14 | Risk: only a real client shows whether the schema and the approval question work. | 6-7 |
-| 3 | A client deletes text and inserts text, by range, lines and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 8-10 |
-| 4 | A client moves and copies text and files | 4, 5 | Value: a model moves a block by naming two anchors, without sending the block's text. | 11-12 |
-| 5 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 13-15 |
+| 3 | A client changes a file that is larger than the memory at hand | 13, 15 | Architecture: every later action builds on Change, so its form changes before they exist. | 8-9 |
+| 4 | A client deletes text and inserts text, by range, lines and position | 2, 3 | Value: ranges and inserts at anchors were the most frequent edits after replacements. | 10-12 |
+| 5 | A client moves and copies text and files | 4, 5 | Value: a model moves a block by naming two anchors, without sending the block's text. | 13-14 |
+| 6 | A client substitutes by regular expression across files, and batches actions | 6, 8 | Value: substitution across files and several edits in one call need every object, so they come last. | 15-17 |
 
 Feature flag: none. A tool is registered in the stage that completes its
 action, so no client can reach an unfinished action.
@@ -167,22 +170,24 @@ action, so no client can reach an unfinished action.
 | 5 | feature | Add the Approve hook that asks the user by elicitation | The acceptance test asks through a registered tool. | |
 | 6 | feature | Add the Log and Record hooks | They need the runner of stage 3, which calls After. | |
 | 7 | feature | Add the mcp-kit command that serves a root over stdio | Claude Code starts an MCP server as a process. | yes |
-| 8 | feature | Add range and lines objects that select whole lines | Bottom up for delete, which mostly removes ranges. | |
-| 9 | feature | Add positions and the insert computation | Insert needs a place without text, a new kind beside objects. | |
-| 10 | feature | Register the delete and insert tools | Glue for stages 8 and 9. | yes |
-| 11 | feature | Add move and copy computations for text and for whole files | They need the objects of stages 2 and 8 and the positions of stage 9. | |
-| 12 | feature | Register the move and copy tools with restore on a failed write | Glue, and the first operation that writes two files. | |
-| 13 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
-| 14 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
-| 15 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
+| 8 | refactor | Read and write files as streams in internal/disk, and find spans in a reader | Bottom up: the public types change after the packages below them can stream. | |
+| 9 | feature | Give Change the old content as a reader with edits, and stream every hook | It needs the streaming packages of stage 8. | |
+| 10 | feature | Add range and lines objects that select whole lines | Bottom up for delete, which mostly removes ranges. | |
+| 11 | feature | Add positions and the insert computation | Insert needs a place without text, a new kind beside objects. | |
+| 12 | feature | Register the delete and insert tools | Glue for stages 10 and 11. | yes |
+| 13 | feature | Add move and copy computations for text and for whole files | They need the objects of stages 2 and 10 and the positions of stage 11. | |
+| 14 | feature | Register the move and copy tools with restore on a failed write | Glue, and the first operation that writes two files. | |
+| 15 | feature | Add the pattern object and the substitute tool over a glob of files | It reuses the runner for many files at once. | yes |
+| 16 | feature | Add the batch tool that resolves all actions before one operation | It needs every other action to exist. | |
+| 17 | refactor | Regroup internal/edit by object, position and action | Each milestone adds to internal/edit, and its files then follow the order of delivery. | yes |
 
-Reductions taken: none. Until stage 12 every registered tool changes one
+Reductions taken: none. Until stage 14 every registered tool changes one
 file per operation, so no restore is needed before it.
 
 The review after stage 7 runs the command under Claude Code (`claude -p`
 with the server in its MCP configuration) and records how the model filled
 the arguments and whether the approval question appeared. The reviews after
-stages 10 and 13 repeat that trial for the new tools.
+stages 12 and 15 repeat that trial for the new tools.
 
 ## Steps
 
@@ -248,70 +253,91 @@ stages 10 and 13 repeat that trial for the new tools.
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 8.1 | Add the range object, whole lines between two anchor texts | feature | 60 |
-| 8.2 | Add the lines object for a span of line numbers | feature | 40 |
-| 8.3 | Test range and lines objects, with a missing anchor and lines past the end | test | 90 |
-| 8.4 | Add the delete computation for text objects and for whole files | feature | 40 |
-| 8.5 | Test delete on file, match, range and lines objects | test | 60 |
+| 8.1 | Add a skipped acceptance test for a change of a 64 MB file | test | 45 |
+| 8.2 | Add Dir.Open, which returns a file's content for reads at any offset | refactor | 50 |
+| 8.3 | Make Dir.Write copy the content from a reader | refactor | 30 |
+| 8.4 | Make Object.Spans scan a reader in chunks, with offsets of 64 bits | refactor | 90 |
 
 ### Stage 9
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 9.1 | Add Position with before, after, start and end | feature | 60 |
-| 9.2 | Add Insert, which returns the file's change for a position and text | feature | 40 |
-| 9.3 | Test insert at each position, with a text that lacks a final newline | test | 80 |
+| 9.1 | Add Edit and Change.Edits, the spans that the change tool replaces | feature | 40 |
+| 9.2 | Make Record write each edit with its offsets, removed text and inserted text | feature | 70 |
+| 9.3 | Make Confirm hash the old content and the edits in one pass | refactor | 40 |
+| 9.4 | Count the lines of a change from readers | refactor | 50 |
+| 9.5 | Replace the contents of Change by the old content's reader and New | feature | 100 |
+| 9.6 | Remove Object.Replace and Dir.Read, which have no caller left | cleanup | 80 |
+| 9.7 | Unskip the acceptance test for a 64 MB file | test | 5 |
 
 ### Stage 10
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 10.1 | Register the delete tool and document it | feature | 50 |
-| 10.2 | Register the insert tool with the position's input schema and document it | feature | 70 |
-| 10.3 | Unskip the delete and insert acceptance tests | test | 5 |
+| 10.1 | Add the range object, whole lines between two anchor texts | feature | 60 |
+| 10.2 | Add the lines object for a span of line numbers | feature | 40 |
+| 10.3 | Test range and lines objects, with a missing anchor and lines past the end | test | 90 |
+| 10.4 | Add the delete computation for text objects and for whole files | feature | 40 |
+| 10.5 | Test delete on file, match, range and lines objects | test | 60 |
 
 ### Stage 11
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 11.1 | Add the copy computation from an object to a position | feature | 50 |
-| 11.2 | Add the move computation, with one change when both are in one file | feature | 70 |
-| 11.3 | Add move and copy of a whole file to a path | feature | 50 |
-| 11.4 | Test move and copy inside one file, across files and for whole files | test | 100 |
+| 11.1 | Add Position with before, after, start and end | feature | 60 |
+| 11.2 | Add Insert, which returns the file's change for a position and text | feature | 40 |
+| 11.3 | Test insert at each position, with a text that lacks a final newline | test | 80 |
 
 ### Stage 12
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 12.1 | Make apply restore changed, created and removed files when a later write fails | feature | 60 |
-| 12.2 | Test the restore with a destination that cannot be written | test | 50 |
-| 12.3 | Register the move and copy tools and document them | feature | 80 |
-| 12.4 | Unskip the move and copy acceptance tests | test | 5 |
+| 12.1 | Register the delete tool and document it | feature | 50 |
+| 12.2 | Register the insert tool with the position's input schema and document it | feature | 70 |
+| 12.3 | Unskip the delete and insert acceptance tests | test | 5 |
 
 ### Stage 13
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 13.1 | Add the pattern object for matches of a regular expression | feature | 50 |
-| 13.2 | Add the substitute computation over the files that a glob matches | feature | 70 |
-| 13.3 | Test substitute with groups, an expected total and a glob that matches no file | test | 90 |
-| 13.4 | Register and document the substitute tool, and unskip its acceptance test | feature | 70 |
+| 13.1 | Add the copy computation from an object to a position | feature | 50 |
+| 13.2 | Add the move computation, with one change when both are in one file | feature | 70 |
+| 13.3 | Add move and copy of a whole file to a path | feature | 50 |
+| 13.4 | Test move and copy inside one file, across files and for whole files | test | 100 |
 
 ### Stage 14
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 14.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
-| 14.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
-| 14.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
-| 14.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+| 14.1 | Make apply restore changed, created and removed files when a later write fails | feature | 60 |
+| 14.2 | Test the restore with a destination that cannot be written | test | 50 |
+| 14.3 | Register the move and copy tools and document them | feature | 80 |
+| 14.4 | Unskip the move and copy acceptance tests | test | 5 |
 
 ### Stage 15
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 15.1 | Move each action's computation into a file of its own | refactor | 100 |
-| 15.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
+| 15.1 | Add the pattern object for matches of a regular expression | feature | 50 |
+| 15.2 | Add the substitute computation over the files that a glob matches | feature | 70 |
+| 15.3 | Test substitute with groups, an expected total and a glob that matches no file | test | 90 |
+| 15.4 | Register and document the substitute tool, and unskip its acceptance test | feature | 70 |
+
+### Stage 16
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 16.1 | Make computations read files through a view that holds earlier changes, creations and removals | feature | 90 |
+| 16.2 | Add Batch, which resolves its actions in order into one operation | feature | 60 |
+| 16.3 | Test a batch with two actions on one file and with a failing action | test | 80 |
+| 16.4 | Register and document the batch tool, and unskip its acceptance test | feature | 70 |
+
+### Stage 17
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 17.1 | Move each action's computation into a file of its own | refactor | 100 |
+| 17.2 | Shorten exported docstrings over 15 words that tell the caller nothing new | cleanup | 40 |
 
 ## Changes to the plan
 
@@ -321,15 +347,17 @@ stages 10 and 13 repeat that trial for the new tools.
 - Stage 5: MCP's protocol version 2026-07-28 refuses `elicitation/create` while the server handles a call. The SDK's error: `"elicitation/create" cannot be sent while serving a request on protocol version 2026-07-28: return an InputRequests map instead`. So `Operation.Session` is gone and `Operation.Confirm(question)` replaces it: the tool returns the question, the client repeats its call with the answer, and `Before` runs a second time. The question's id is a hash of the action, the question and every change, so an answer for old content does not approve new content (TestOperation_Confirm_AnswerCountsForTheSameChangesOnly). For a client on an older protocol version the SDK asks the client directly and calls the handler again. Requirement 12 is unchanged. The stage has five steps: extract the handler, add Confirm, make Approve use it, two tests.
 - Stage 6 has a fourth step with tests of the journal's fields and of a failed operation's log record.
 - The review planned after stage 4 runs after stage 7, together with the trial under Claude Code, to save one review round.
+- 2026-12-02, on the user's request: the server reads and writes contents as streams, to support large files. `Change` holds the old content as an `*io.SectionReader` with a list of edits, and `Change.New` returns a reader of the new content. Run of TestChange_OfALargeFileAllocatesLittle without its skip, before the change: `the change allocated 134785832 bytes, want at most 1048576`. The journal of `Record` holds each edit in place of both whole contents, so sentence 13 has a new text, and sentence 15 is new. Stages 8 and 9 deliver this as a new milestone 3; the former stages 8 to 15 are now 10 to 17, and the former milestones 3 to 5 are now 4 to 6.
 
 ## Follow-ups
 
 - Refuse a path outside the root in the server itself. Until then a hook can refuse the change of such a file, but not its read.
 - Let a hook replace an operation's changes, besides refusing them.
+- Stream the texts of the journal. `Record` holds each edit's removed and inserted text in memory, so a replaced file of 1 GB needs that much.
 - Objects for a language's syntax, such as a Go function by name.
 - Settings for Claude Code that deny Edit, Write and shell commands that write files, so all changes go through this server.
 - File modes, symbolic links and files that are not UTF-8.
-- `create` and `append` tools, if the trials after stages 7 and 10 show a model failing to use `change` and `insert` for them.
+- `create` and `append` tools, if the trials after stages 7 and 12 show a model failing to use `change` and `insert` for them.
 
 ## Reviews
 

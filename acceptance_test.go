@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -160,5 +163,47 @@ func TestLog_WritesOneLinePerOperation(t *testing.T) {
 	mustCall(t, cs, "change", args{"object": args{"file": "a.txt", "match": "one"}, "text": "1"})
 	if got := out.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "action=change") || !strings.Contains(got, "a.txt") {
 		t.Errorf("the log holds\n%s", got)
+	}
+}
+
+func TestChange_OfALargeFileAllocatesLittle(t *testing.T) {
+	t.Skip(pending)
+	const size, limit = 64 << 20, 1 << 20
+	root := t.TempDir()
+	path := filepath.Join(root, "big.txt")
+	chunk := bytes.Repeat([]byte("0123456789abcde\n"), 1<<16)
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for written := 0; written < size; written += len(chunk) {
+		if _, err := f.Write(chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The match crosses the border between two chunks of the file.
+	if _, err := f.WriteAt([]byte("needle"), size/2-3); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, root, nil)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	mustCall(t, cs, "change", args{"object": args{"file": "big.txt", "match": "needle"}, "text": "pin"})
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got > limit {
+		t.Errorf("the change allocated %d bytes, want at most %d", got, limit)
+	}
+	changed, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer changed.Close()
+	at := make([]byte, 5)
+	info, _ := changed.Stat()
+	if _, err := changed.ReadAt(at, size/2-4); err != nil || string(at) != "cpin3" || info.Size() != size-3 {
+		t.Errorf("the file holds %q at the match and has %d bytes (error %v)", at, info.Size(), err)
 	}
 }
