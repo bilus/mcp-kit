@@ -1,6 +1,8 @@
 package mcpkit_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -85,6 +87,42 @@ func TestMove(t *testing.T) {
 			if c.gone != "" {
 				gone(t, root, c.gone)
 			}
+		})
+	}
+}
+
+func TestMove_RestoresTheDestinationWhenTheSourceCannotChange(t *testing.T) {
+	cases := []struct {
+		name   string
+		object args
+		to     args
+	}{
+		{name: "a changed file", object: args{"file": "locked/a.txt", "match": "one\n"}, to: args{"file": "b.txt", "at": "end"}},
+		{name: "a created file", object: args{"file": "locked/a.txt"}, to: args{"file": "c.txt"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := module(t, args{"b.txt": "zero\n"})
+			locked := filepath.Join(root, "locked")
+			if err := os.Mkdir(locked, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(locked, "a.txt"), []byte(poem), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// A directory without the write permission refuses the source's change.
+			if err := os.Chmod(locked, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+			h := &spy{}
+			text, failed := call(t, connect(t, root, nil, h), "move", args{"object": c.object, "to": c.to})
+			if !failed || !strings.Contains(text, "locked/a.txt: permission denied") || len(h.outcomes) != 1 || h.outcomes[0] == nil {
+				t.Errorf("got %q, failed %v, outcomes %v; want a failed write of the source", text, failed, h.outcomes)
+			}
+			want(t, root, "b.txt", "zero\n")
+			want(t, root, "locked/a.txt", poem)
+			gone(t, root, "c.txt")
 		})
 	}
 }
