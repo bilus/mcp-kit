@@ -28,7 +28,6 @@ func TestChange_ReplacesTheObject(t *testing.T) {
 }
 
 func TestDelete_RemovesTheObject(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem, "b.txt": "x"})
 	cs := connect(t, root, nil)
 	mustCall(t, cs, "delete", args{"object": args{"file": "a.txt", "from": "two", "to": "three"}})
@@ -38,7 +37,6 @@ func TestDelete_RemovesTheObject(t *testing.T) {
 }
 
 func TestInsert_AddsTextAtThePosition(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": poem})
 	cs := connect(t, root, nil)
 	mustCall(t, cs, "insert", args{"at": args{"file": "a.txt", "after": "two"}, "text": "two and a half\n"})

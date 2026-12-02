@@ -46,7 +46,7 @@ All 15 sentences are drafted. Sentence 15 and the new text of sentence 13 date f
   | file | `{"file": "a.go"}` | the whole file; for `substitute`, `file` may be a glob such as `*.go` |
   | match | `{"file": "a.go", "match": "text", "expect": 1}` | that exact text; `expect` defaults to 1 |
   | pattern | `{"file": "a.go", "pattern": "re", "expect": 1}` | each match of the regular expression |
-  | range | `{"file": "a.go", "from": "text", "to": "text"}` | whole lines, from the line that contains `from` through the next line that contains `to` |
+  | range | `{"file": "a.go", "from": "text", "to": "text"}` | whole lines, from the one line that contains `from` through the line of the first `to` after that text |
   | lines | `{"file": "a.go", "lines": [3, 7]}` | whole lines 3 through 7 |
 
 - Position: a place at a line boundary of a file.
@@ -54,8 +54,9 @@ All 15 sentences are drafted. Sentence 15 and the new text of sentence 13 date f
   name the line that contains the text. `{"file": "a.go", "at": "start"}` and
   `{"file": "a.go", "at": "end"}` name the file's ends.
 - Destination: a position, or `{"file": "new/path"}` for a file object.
-- Change: one file's content before and after an action (`Path`, `Old`, `New`).
-  `Old` is nil for a created file, `New` is nil for a removed file.
+- Change: one file's old content with the edits of an action (`Path`, `Old`,
+  `Edits`, `Removed`). `Old` is a reader, nil for a created file, and
+  `New()` returns a reader of the content after the action.
 - Operation: the tool's name and all changes of its action. `op.Confirm(question)` asks the user a yes or no question (see Changes to the plan).
 - Hook: `Before(ctx, op) error` and `After(ctx, op, err)`. Hooks run in the
   order of registration. The server stops at the first error of a `Before`.
@@ -88,8 +89,8 @@ hook, which runs in Run After hooks.
 | Test | Requirement | Status |
 | --- | --- | --- |
 | TestChange_ReplacesTheObject | 1 | skipped; failed without the skip |
-| TestDelete_RemovesTheObject | 2 | skipped; failed without the skip |
-| TestInsert_AddsTextAtThePosition | 3 | skipped; failed without the skip |
+| TestDelete_RemovesTheObject | 2 | passes since stage 12 |
+| TestInsert_AddsTextAtThePosition | 3 | passes since stage 12 |
 | TestMove_TakesTheObjectToThePosition | 4 | skipped; failed without the skip |
 | TestCopy_RepeatsTheObjectAtThePosition | 5 | skipped; failed without the skip |
 | TestSubstitute_ReplacesEachMatchInTheFiles | 6 | skipped; failed without the skip |
@@ -281,27 +282,31 @@ stages 12 and 15 repeat that trial for the new tools.
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 10.1 | Add the range object, whole lines between two anchor texts | feature | 60 |
-| 10.2 | Add the lines object for a span of line numbers | feature | 40 |
-| 10.3 | Test range and lines objects, with a missing anchor and lines past the end | test | 90 |
-| 10.4 | Add the delete computation for text objects and for whole files | feature | 40 |
-| 10.5 | Test delete on file, match, range and lines objects | test | 60 |
+| 10.1 | Extract counted, the matches of a text with an expected number | refactor | 20 |
+| 10.2 | Add the range object, whole lines between two anchor texts | feature | 90 |
+| 10.3 | Test range objects: whole lines, a missing anchor and lines longer than a chunk | test | 25 |
+| 10.4 | Add the lines object for a span of line numbers | feature | 70 |
+| 10.5 | Test lines objects: the last line, lines past the end and long lines | test | 20 |
 
 ### Stage 11
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 11.1 | Add Position with before, after, start and end | feature | 60 |
-| 11.2 | Add Insert, which returns the file's change for a position and text | feature | 40 |
-| 11.3 | Test insert at each position, with a text that lacks a final newline | test | 80 |
+| 11.1 | Add Position with before, after, start and end, and the offset of an insert | feature | 75 |
+| 11.2 | Test insert at each position, with a text that lacks a final line end | test | 45 |
 
 ### Stage 12
 
 | # | Summary | Kind | Est. lines |
 | --- | --- | --- | --- |
-| 12.1 | Register the delete tool and document it | feature | 50 |
-| 12.2 | Register the insert tool with the position's input schema and document it | feature | 70 |
-| 12.3 | Unskip the delete and insert acceptance tests | test | 5 |
+| 12.1 | Describe an operation before its old contents close | fix | 25 |
+| 12.2 | Register the delete tool | feature | 45 |
+| 12.3 | Test delete on match, range, lines and file objects | test | 50 |
+| 12.4 | Register the insert tool with the position's input schema | feature | 45 |
+| 12.5 | Test insert before, after and at the ends of a file | test | 35 |
+| 12.6 | Unskip the delete and insert acceptance tests | test | 5 |
+| 12.7 | Document the delete and insert tools, their objects and positions in the README | cleanup | 40 |
+| 12.8 | Report a failed read of an open content with the relative path | fix | 30 |
 
 ### Stage 13
 
@@ -356,6 +361,8 @@ stages 12 and 15 repeat that trial for the new tools.
 - The review planned after stage 4 runs after stage 7, together with the trial under Claude Code, to save one review round.
 - 2026-12-02, on the user's request: the server reads and writes contents as streams, to support large files. `Change` holds the old content as an `*io.SectionReader` with a list of edits, and `Change.New` returns a reader of the new content. Run of TestChange_OfALargeFileAllocatesLittle without its skip, before the change: `the change allocated 134785832 bytes, want at most 1048576`. The journal of `Record` holds each edit in place of both whole contents, so sentence 13 has a new text, and sentence 15 is new. Stages 8 and 9 deliver this as a new milestone 3; the former stages 8 to 15 are now 10 to 17, and the former milestones 3 to 5 are now 4 to 6.
 - Stage 9: the switch of `Change` to readers had 156 lines in one step, so it landed as steps 9.5 to 9.9, and the removals as two steps.
+- Stages 10 to 12: with edits, delete and insert need no computation in `internal/edit`; each tool builds its edits from spans or from a position's offset, so the plan's delete and insert computations are part of the tools' steps. In a range, `from` must occur once, and `to` is its first occurrence after `from`. `insert` refuses a missing file and an empty text, and it adds a line end where the text would join a line.
+- Stage 12 opens with a fix: since stage 9 the tool's answer was computed after the old contents closed, so it held a read error in place of the line counts. No test read the answer of `change`; TestChange_AnswersWithTheLineCounts does now.
 
 ## Follow-ups
 
