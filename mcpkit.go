@@ -65,6 +65,7 @@ func New(root string, hooks ...Hook) *mcp.Server {
 	addCopy(s, r)
 	addMove(s, r)
 	addSubstitute(s, r)
+	addBatch(s, r)
 	return s
 }
 
