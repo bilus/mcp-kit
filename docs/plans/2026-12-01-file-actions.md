@@ -275,6 +275,7 @@ stages 12 and 15 repeat that trial for the new tools.
 | 9.11 | Remove Dir.Read, which has no caller left | cleanup | 30 |
 | 9.12 | Test New with several edits, an insert, a created and a removed file | test | 25 |
 | 9.13 | Unskip the acceptance test for a 64 MB file | test | 5 |
+| 9.14 | Document Change and its readers for hooks in the README | cleanup | 10 |
 
 ### Stage 10
 

@@ -68,8 +68,12 @@ func (readOnly) Before(_ context.Context, op mcpkit.Operation) error {
 func (readOnly) After(context.Context, mcpkit.Operation, error) {}
 ```
 
-- `Before` gets the operation: its action and, per file, the content before
-  and after. An error refuses the operation, and the client gets its text.
+- `Before` gets the operation: its action and, per file, a `Change`. An
+  error refuses the operation, and the client gets its text.
+- A `Change` holds the old content as an `*io.SectionReader` and the edits
+  as offsets with texts. `Change.New()` returns a reader of the new content.
+  The server holds no whole content in memory, so a hook that reads one
+  decides its own memory use. The readers work until `After` returns.
 - `After` gets the outcome of every action, also of a refused or failed one.
 - `op.Confirm(question)` asks the user a yes or no question. The server
   returns the question to the client, and the client repeats its call with
