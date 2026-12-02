@@ -7,8 +7,10 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -269,6 +271,67 @@ func (m *machine) Transfer(rt *rapid.T) {
 	result := rest[:at] + inserted + rest[at:]
 	after[to] = &result
 	m.applyAll(rt, tool, args{"object": object, "to": place}, after)
+}
+
+// Substitute replaces each match of a pattern in one file or in the files
+// of a glob. The pattern is a text of one line, at times as a group that
+// the replacement repeats. The model applies the pattern to each line in
+// memory. At times the call is a change of a pattern object.
+func (m *machine) Substitute(rt *rapid.T) {
+	from := m.path(rt)
+	lines := wholeLines(m.files[from])
+	if len(lines) == 0 {
+		rt.Skip("the file has no line")
+	}
+	pattern := regexp.QuoteMeta(part(rt, strings.TrimSuffix(rapid.SampledFrom(lines).Draw(rt, "line"), "\n")))
+	text := content().Draw(rt, "replacement")
+	replacement := strings.ReplaceAll(text, "$", "$$")
+	group := rapid.Bool().Draw(rt, "group")
+	if group {
+		pattern, replacement = "("+pattern+")", replacement+"${1}"
+	}
+	glob := from
+	if rapid.Bool().Draw(rt, "glob") {
+		glob = "*.txt"
+	}
+	after, total := map[string]*string{}, 0
+	for name, old := range m.files {
+		if ok, _ := path.Match(glob, name); ok {
+			if result, n := substituted(old, regexp.MustCompile(pattern), replacement); n > 0 {
+				after[name], total = &result, total+n
+			}
+		}
+	}
+	if total == 0 {
+		rt.Skip("the text ends with a carriage return that belongs to the line end")
+	}
+	object := args{"file": glob}
+	if glob == from && !group && rapid.Bool().Draw(rt, "as a change") {
+		object["pattern"], object["expect"] = pattern, total
+		m.applyAll(rt, "change", args{"object": object, "text": text}, after)
+		return
+	}
+	a := args{"object": object, "pattern": pattern, "replacement": replacement}
+	if rapid.Bool().Draw(rt, "expect") {
+		a["expect"] = total
+	}
+	m.applyAll(rt, "substitute", a, after)
+}
+
+// substituted replaces each match of the pattern inside the lines of the
+// content, and returns the number of matches.
+func substituted(content string, re *regexp.Regexp, replacement string) (string, int) {
+	var b strings.Builder
+	n := 0
+	for _, line := range wholeLines(content) {
+		text := line
+		if cut, ok := strings.CutSuffix(line, "\n"); ok {
+			text = strings.TrimSuffix(cut, "\r")
+		}
+		n += len(re.FindAllStringIndex(text, -1))
+		b.WriteString(re.ReplaceAllString(text, replacement) + line[len(text):])
+	}
+	return b.String(), n
 }
 
 // match returns a match object that expects the true number of matches,
