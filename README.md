@@ -3,9 +3,7 @@
 A Go library and a command that serve file actions over MCP. Every action
 passes through hooks, which can refuse it, ask the user, log it or record it.
 
-Status: the `change` tool exists. `delete`, `insert`, `move`, `copy`,
-`substitute` and `batch` are planned in
-`docs/plans/2026-12-01-file-actions.md`.
+Status: `batch` is planned in `docs/plans/2026-12-01-file-actions.md`.
 
 ## The command
 
@@ -33,6 +31,8 @@ claude mcp add files -- mcp-kit -root . -journal .mcp-kit-journal.jsonl
 `change` replaces an object with text, `delete` removes an object, and
 `insert` adds whole lines at a position. `copy` inserts a copy of an object
 at a position, and `move` also takes the object out of its source.
+`substitute` replaces each match of a regular expression in the files that
+a glob matches.
 
 ```json
 {"object": {"file": "main.go", "match": "oldName"}, "text": "newName"}
@@ -40,6 +40,7 @@ at a position, and `move` also takes the object out of its source.
 {"at": {"file": "main.go", "after": "import ("}, "text": "\t\"fmt\""}
 {"object": {"file": "main.go", "from": "func help(", "to": "\n}\n"}, "to": {"file": "help.go", "at": "end"}}
 {"object": {"file": "old.go"}, "to": {"file": "new.go"}}
+{"object": {"file": "*.go"}, "pattern": "oldName\\((\\w+)\\)", "replacement": "newName(ctx, $1)"}
 ```
 
 | Object | Selects |
@@ -47,6 +48,7 @@ at a position, and `move` also takes the object out of its source.
 | `{"file": "a.go"}` | The whole file. `change` creates a missing file, and `delete` removes the file. |
 | `{"file": "a.go", "match": "text"}` | That exact text, which must occur once. |
 | `{"file": "a.go", "match": "text", "expect": 3}` | That exact text, which must occur 3 times. |
+| `{"file": "a.go", "pattern": "re", "expect": 3}` | Each match of the regular expression, which must match 3 times, or once without `expect`. |
 | `{"file": "a.go", "from": "text", "to": "text"}` | Whole lines: from the line that contains `from`, which must occur once, through the line of the first `to` after it. A text may hold line ends: `"\n}\n"` matches a line that holds a closing brace alone. |
 
 | Position | Place |
@@ -64,6 +66,15 @@ destination `to` is a position, or a file's path alone:
 
 An operation that changes two files changes both or none: when the second
 write fails, the server puts the first file back.
+
+A pattern has Go's syntax. It matches inside one line and never a line
+end, as in sed, so `^` and `$` name the start and the end of each line.
+
+`substitute` takes a file object whose path may be a glob, such as `*.go`
+or `cmd/*/main.go`; `*` stays inside one directory. In the replacement,
+`$1` or `${1}` stands for the first group and `$$` for a dollar sign. The
+files must hold a match, and `expect` names the total of all files. A file
+without a match is no part of the operation.
 
 `insert` adds a line end to a text that lacks one.
 It needs an existing file; `change` with a file object creates one.

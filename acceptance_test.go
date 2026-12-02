@@ -61,7 +61,6 @@ func TestCopy_RepeatsTheObjectAtThePosition(t *testing.T) {
 }
 
 func TestSubstitute_ReplacesEachMatchInTheFiles(t *testing.T) {
-	t.Skip(pending)
 	root := module(t, args{"a.txt": "id1 id22\n", "b.txt": "id3\n"})
 	mustCall(t, connect(t, root, nil), "substitute", args{"object": args{"file": "*.txt"}, "pattern": `id(\d+)`, "replacement": "n$1"})
 	want(t, root, "a.txt", "n1 n22\n")
