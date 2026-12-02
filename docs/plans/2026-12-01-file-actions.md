@@ -184,6 +184,7 @@ action, so no client can reach an unfinished action.
 | 19 | feature | Join a file's changes by several actions into one change | Bottom up: a batch's later action reads the content after the earlier ones. | |
 | 20 | feature | Add the batch tool that resolves all actions before one operation, and its properties | It needs every other action to exist. | |
 | 21 | refactor | Give the search of a text a file of its own in internal/edit | The actions' computations stayed in the tools, so the search alone had no place of its own. | yes |
+| 22 | fix | Review fixes: one operation at a time, short contents, a batch's arguments and open files, the journal's file | The final review found them. | |
 
 Reductions taken: none. Until stage 16 every registered tool changes one
 file per operation, so no restore is needed before it.
@@ -412,6 +413,24 @@ stages 12 and 17 repeat that trial for the new tools.
 | 21.2 | Shorten three exported docstrings that tell the caller nothing new | cleanup | 5 |
 | 21.3 | Record stages 19 to 21 and the trial of substitute and batch in the plan | cleanup | 40 |
 
+### Stage 22
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 22.1 | Fail the read of a content that ends before its size, in place of a shorter new content | fix | 30 |
+| 22.2 | Read each line of a pattern's content into one buffer, so many lines need little memory | fix | 29 |
+| 22.3 | Test that a failed read leaves the file and no temporary file behind | test | 19 |
+| 22.4 | Run one operation at a time, so no operation writes over another's edits | fix | 62 |
+| 22.5 | Open each file once in an operation, and see no file below a removed file's path | fix | 53 |
+| 22.6 | Refuse a batch entry without the text that its tool requires, and an empty pattern | fix | 36 |
+| 22.7 | Make the journal's replay check that each edit removes the text of its span | test | 17 |
+| 22.8 | Open the journal's file for each line, so a replaced journal still gets its lines | fix | 21 |
+| 22.9 | Refuse a file below the path of a file that the batch removes, since a failed write lost that file | fix | 10 |
+| 22.10 | Release a file of a glob unless an earlier action of the batch opened it | fix | 38 |
+| 22.11 | End a call whose client gave up while it waited for another operation | fix | 38 |
+| 22.12 | Skip the allocation test under the race detector, and test two long lines | test | 18 |
+| 22.13 | Record the final review and its fixes in the plan | cleanup | 80 |
+
 ## Changes to the plan
 
 - Step 1.2 landed with 106 lines, 6 over the limit: my check read the size script's output through a pipe and lost its exit status. Later steps go through a script that stops on it.
@@ -433,6 +452,7 @@ stages 12 and 17 repeat that trial for the new tools.
 - Stages 17 and 18: a pattern matches inside one line and never a line end, as in sed and vim, so `^` and `$` name each line's start and end. Go's `regexp` reads a stream for the first match alone, and a search that starts again after each match loses the text before it, which `^` and `\b` need; a search per line needs neither. A glob has the syntax of Go's `path.Match`, where `*` stays inside one directory. `substitute` refuses files without any match, and a file without a match is no part of the operation; the server closes such a file at once. The tool's computation is in the tool, as for delete and insert. Stage 17 reached 448 lines with the state machine's steps, so they are stage 18, and the former stages 18 and 19 are now 19 and 20. Planted defect: a match that ends after its first byte fails the state machine in its second test.
 - Stages 19 to 21: in a batch, an action reads each file as the actions before it leave it. The server keeps one change for each file and joins a later change into it, so the hooks, the journal and the restore get edits of the file's content on the disk. For that, a content after edits is a list of pieces (spans of the old content, texts, other contents), which a reader reads at any offset; `Change.New` reads the same pieces. A file that a batch creates and then removes is no part of its operation. A batch holds no batch. The batch stage reached 461 lines, so the joined changes are stage 19 and the tool with its properties stage 20. The regroup of `internal/edit` is stage 21 and smaller than planned: the actions' computations are in the tools, so the search of a text alone moved, into `search.go`. Run of 2026-12-02: `go test -count=1 ./...` passes with no skipped test, and the properties pass with `-rapid.checks=3000`. Planted defects: an edit that drops the first of two inserted contents fails the property of valid actions after 22 tests; a removed file that a later action can still read fails the property of invalid actions after 262 tests.
 - Trial of 2026-12-02 after stage 21, Claude Code 2.1.273 with Haiku and the seven tools, with the texts of shop.go and cart.go in the prompt: rename an identifier in every .go file with one substitute, then one batch that removes a function, removes the import block and adds a first line. Both calls had valid arguments: `{"object": {"file": "*.go"}, "pattern": "\\bprices\\b", "replacement": "amounts"}`, and a batch of two deletes by range and one insert at the start. Both files were correct; the removed import block left two empty lines.
+- Stage 22, the final review of 2026-12-02. The first round found nine defects, all confirmed and fixed (steps 22.1 to 22.8). The largest: the server had no lock, so an operation that resolved before another one's write wrote over that operation's edits. The server now runs one operation at a time, from its first read to its last hook; a hook that calls a tool of the same server would wait forever, and the README says so. The confirmation round found four defects in those fixes (steps 22.9 to 22.12). One was a data loss: my fix let a batch remove `a` and create `a/b`, and a failed later write then left a directory where the restore had to write `a`. The batch refuses such a path again, as before the review, and the README names the limit. Steps 22.9 to 22.12 have no reviewer's verdict, since the review ends after one confirmation round. Without an automated test: the order in `contents.stage` (no tool returns a refused edit, and the type is unexported), the limit of open files and the journal's file in the command (both measured with the built command).
 
 ## Follow-ups
 
@@ -441,6 +461,13 @@ stages 12 and 17 repeat that trial for the new tools.
 - Stream the texts of the journal. `Record` holds each edit's removed and inserted text in memory, so a replaced file of 1 GB needs that much.
 - `**` in a glob, for the files of a whole tree, with a rule for directories such as `.git`.
 - `substitute` holds one open file for each file that it changes, so the operating system's limit of open files bounds one operation.
+- Remove a file and create files below its path in one batch. It needs a restore that removes the directories of the failed operation first.
+- Remove the directories that a failed operation created.
+- Refuse the write of a file that grew or changed between resolve and write; the server detects a file that shrank alone.
+- Insert with the line ends of the file: an insert into a file with CRLF adds LF.
+- Report a failed write of the journal.
+- Tests of the command: the journal's file, and the limit of open files.
+- With Approve, concurrent operations on one file ask the user again after each applied one.
 - Objects for a language's syntax, such as a Go function by name.
 - Settings for Claude Code that deny Edit, Write and shell commands that write files, so all changes go through this server.
 - File modes, symbolic links and files that are not UTF-8.
@@ -448,4 +475,7 @@ stages 12 and 17 repeat that trial for the new tools.
 
 ## Reviews
 
-none yet
+| # | When | Reviewer | Verdict | Findings | File |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-02, after stage 21, commit cbae741 | Codex, model gpt-6.2-sol, 131,381 tokens, 444 mutations | changes requested | 9 blocking, 2 notes | `2026-12-01-file-actions/review-1.md` |
+| 2 | 2026-12-02, commit 6fec9cc | a Claude sub-agent, since Codex's provider refused the resumed session twice; 54 mutations | changes requested | the 9 fixed; 4 new blocking, 4 notes | `2026-12-01-file-actions/review-2.md` |

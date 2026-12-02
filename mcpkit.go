@@ -46,6 +46,9 @@ type Operation struct {
 }
 
 // Hook observes each operation, and may refuse it before any file is written.
+//
+// The server runs one operation at a time, so a hook must not call the
+// server's own tools.
 type Hook interface {
 	// Before refuses the operation by returning an error. The server calls
 	// it again for the same action after the user answers a question of

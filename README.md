@@ -79,7 +79,12 @@ An entry of a `batch` holds a tool's name as `action`, beside that tool's
 arguments. The server resolves the actions in their order, and each one
 finds the files as the actions before it leave them. When one action does
 not resolve, or a hook refuses, no file changes. The hooks get one
-operation, with one change for each file.
+operation, with one change for each file. A batch that removes a file
+cannot create a file below that file's path.
+
+The server runs one operation at a time, from its first read to its last
+hook. A hook must not call a tool of the same server: that call would wait
+for the operation that the hook belongs to.
 
 `insert` adds a line end to a text that lacks one.
 It needs an existing file; `change` with a file object creates one.
