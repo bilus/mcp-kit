@@ -25,7 +25,7 @@ type batchEntry struct {
 	Expect      *int          `json:"expect,omitempty" jsonschema:"for substitute: the total number of matches"`
 }
 
-func addBatch(s *mcp.Server, r runner) {
+func addBatch(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "batch",
 		Description: "Apply several actions as one operation: all of them, or none when one of them fails. Use it for changes that belong together, such as several edits of one file.",

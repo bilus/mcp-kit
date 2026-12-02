@@ -13,7 +13,7 @@ type changeArgs struct {
 	Text   string      `json:"text" jsonschema:"the text that takes the object's place"`
 }
 
-func addChange(s *mcp.Server, r runner) {
+func addChange(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "change",
 		Description: "Replace an object with text. A file object replaces the whole file, and creates a missing one.",

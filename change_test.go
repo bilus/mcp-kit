@@ -4,7 +4,9 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	mcpkit "github.com/bilus/mcp-kit"
 )
@@ -81,4 +83,35 @@ func TestChange_New_OfAContentShorterThanItsSize(t *testing.T) {
 	if got, err := io.ReadAll(c.New()); err != io.ErrUnexpectedEOF {
 		t.Errorf("got %q (error %v), want the error %v", got, err, io.ErrUnexpectedEOF)
 	}
+}
+
+func TestChange_ConcurrentCallsKeepBothEdits(t *testing.T) {
+	root := module(t, args{"a.txt": "one two\n"})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	// The first operation waits in its hook after it has resolved its edit.
+	h := &spy{before: func(mcpkit.Operation) error {
+		once.Do(func() {
+			close(entered)
+			<-release
+		})
+		return nil
+	}}
+	cs := connect(t, root, nil, h)
+	var calls sync.WaitGroup
+	edit := func(old, text string) {
+		defer calls.Done()
+		if got, failed := call(t, cs, "change", args{"object": args{"file": "a.txt", "match": old}, "text": text}); failed {
+			t.Errorf("the change of %s failed: %s", old, got)
+		}
+	}
+	calls.Add(2)
+	go edit("one", "ONE")
+	<-entered
+	go edit("two", "TWO")
+	// Without a lock the second call ends within this time.
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+	calls.Wait()
+	want(t, root, "a.txt", "ONE TWO\n")
 }

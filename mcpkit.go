@@ -58,7 +58,7 @@ type Hook interface {
 // New returns an MCP server whose actions resolve paths against root.
 func New(root string, hooks ...Hook) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "mcp-kit", Version: "0.0.1"}, nil)
-	r := runner{dir: disk.Dir(root), hooks: hooks}
+	r := &runner{dir: disk.Dir(root), hooks: hooks}
 	addChange(s, r)
 	addDelete(s, r)
 	addInsert(s, r)

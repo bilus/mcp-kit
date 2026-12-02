@@ -12,7 +12,7 @@ type deleteArgs struct {
 	Object edit.Object `json:"object" jsonschema:"what to remove: a whole file, a match of a text, or whole lines"`
 }
 
-func addDelete(s *mcp.Server, r runner) {
+func addDelete(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "delete",
 		Description: "Remove an object. A file object removes the file itself; from with to removes whole lines.",

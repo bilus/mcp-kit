@@ -14,7 +14,7 @@ type insertArgs struct {
 	Text string        `json:"text" jsonschema:"the lines to insert; a missing line end is added"`
 }
 
-func addInsert(s *mcp.Server, r runner) {
+func addInsert(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "insert",
 		Description: "Insert whole lines at a position of an existing file, without replacing anything.",

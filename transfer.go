@@ -16,7 +16,7 @@ type transferArgs struct {
 	To     edit.Position `json:"to" jsonschema:"where to put it: a place in an existing file, or a file's path alone to create that file"`
 }
 
-func addCopy(s *mcp.Server, r runner) {
+func addCopy(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "copy",
 		Description: "Insert a copy of an object at a place of an existing file, on lines of its own, or create a file from it.",
@@ -26,7 +26,7 @@ func addCopy(s *mcp.Server, r runner) {
 	}))
 }
 
-func addMove(s *mcp.Server, r runner) {
+func addMove(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "move",
 		Description: "Take an object out of its file and insert it at a place of an existing file, on lines of its own, or create a file from it. A file object with a file's path alone renames the file.",

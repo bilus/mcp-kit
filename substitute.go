@@ -16,7 +16,7 @@ type substituteArgs struct {
 	Expect      *int        `json:"expect,omitempty" jsonschema:"total number of matches in all files; any number above zero when omitted"`
 }
 
-func addSubstitute(s *mcp.Server, r runner) {
+func addSubstitute(s *mcp.Server, r *runner) {
 	tool := &mcp.Tool{
 		Name:        "substitute",
 		Description: "Replace each match of a regular expression in one file, or in every file that a glob matches.",
