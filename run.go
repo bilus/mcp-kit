@@ -131,12 +131,6 @@ func (c *contents) old(name string) (*io.SectionReader, error) {
 		}
 		return staged.content()
 	}
-	// After the removal of a file, no file is below its path.
-	for dir := path.Dir(key); dir != "." && dir != "/"; dir = path.Dir(dir) {
-		if c.staged[dir].Removed {
-			return nil, nil
-		}
-	}
 	// Many actions of a batch may read one file, which needs one open file.
 	if content, ok := c.open[key]; ok {
 		return io.NewSectionReader(content, 0, content.Size()), nil
