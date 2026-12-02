@@ -43,7 +43,14 @@ func (op Operation) questionID(question string) (string, error) {
 			return "", fmt.Errorf("read %s: %w", c.Path, err)
 		}
 		for _, e := range c.Edits {
-			fmt.Fprintf(h, "%d-%d%q", e.Start, e.End, e.Text)
+			fmt.Fprintf(h, "%d-%d%q%t", e.Start, e.End, e.Text, e.Source == nil)
+			if e.Source == nil {
+				continue
+			}
+			fmt.Fprintf(h, "%d:", e.Source.Size())
+			if _, err := io.Copy(h, io.NewSectionReader(e.Source, 0, e.Source.Size())); err != nil {
+				return "", fmt.Errorf("read the source of %s: %w", c.Path, err)
+			}
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)[:12]), nil

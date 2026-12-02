@@ -72,7 +72,11 @@ func journalEdits(c Change) ([]journalEdit, error) {
 		if err != nil {
 			return nil, err
 		}
-		edits[i] = journalEdit{Start: e.Start, End: e.End, Old: string(removed), New: e.Text}
+		added, err := io.ReadAll(e.Replacement())
+		if err != nil {
+			return nil, err
+		}
+		edits[i] = journalEdit{Start: e.Start, End: e.End, Old: string(removed), New: string(added)}
 	}
 	return edits, nil
 }

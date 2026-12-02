@@ -51,6 +51,7 @@ func TestChange_New(t *testing.T) {
 		{name: "an insert without a removed span", change: mcpkit.Change{Old: section("ab"), Edits: []mcpkit.Edit{{Start: 1, End: 1, Text: "-"}}}, want: "a-b"},
 		{name: "no edit", change: mcpkit.Change{Old: section("ab")}, want: "ab"},
 		{name: "a created file", change: mcpkit.Change{Edits: []mcpkit.Edit{{Text: "x"}}}, want: "x"},
+		{name: "a text and a source", change: mcpkit.Change{Old: section("ab"), Edits: []mcpkit.Edit{{Start: 1, End: 1, Text: "-", Source: section("xy")}, {Start: 2, End: 2, Source: section("z")}}}, want: "a-xybz"},
 		{name: "a removed file", change: mcpkit.Change{Old: section("ab"), Removed: true}, want: ""},
 	}
 	for _, c := range cases {

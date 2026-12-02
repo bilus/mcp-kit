@@ -25,11 +25,15 @@ type Change struct {
 	Removed bool
 }
 
-// Edit replaces one span of a file's old content with a text.
+// Edit replaces one span of a file's old content.
 type Edit struct {
 	// Start and End are offsets in bytes; the span ends before End.
 	Start, End int64
-	Text       string
+	// Text takes the span's place, followed by Source's content.
+	Text string
+	// Source is nil, or a content that the action copies from, such as a
+	// part of another file.
+	Source *io.SectionReader
 }
 
 // Operation is one action of a client with the changes it will make.
@@ -75,10 +79,18 @@ func (c Change) New() io.Reader {
 		if e.Start < at || e.End < e.Start || e.End > old.Size() {
 			return failed{fmt.Errorf("the edit of bytes %d to %d overlaps another or lies outside the content", e.Start, e.End)}
 		}
-		parts = append(parts, io.NewSectionReader(old, at, e.Start-at), strings.NewReader(e.Text))
+		parts = append(parts, io.NewSectionReader(old, at, e.Start-at), e.Replacement())
 		at = e.End
 	}
 	return io.MultiReader(append(parts, io.NewSectionReader(old, at, old.Size()-at))...)
+}
+
+// Replacement returns a reader of what takes the span's place.
+func (e Edit) Replacement() io.Reader {
+	if e.Source == nil {
+		return strings.NewReader(e.Text)
+	}
+	return io.MultiReader(strings.NewReader(e.Text), io.NewSectionReader(e.Source, 0, e.Source.Size()))
 }
 
 // String describes the change in one line, such as "a.go: 12 lines, now 14".
