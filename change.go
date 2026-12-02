@@ -7,7 +7,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/bilus/mcp-kit/internal/disk"
 	"github.com/bilus/mcp-kit/internal/edit"
 )
 
@@ -25,15 +24,21 @@ func addChange(s *mcp.Server, r runner) {
 }
 
 // resolve returns the change of the object's file.
-func (a changeArgs) resolve(dir disk.Dir) ([]Change, error) {
+func (a changeArgs) resolve(open *contents) ([]Change, error) {
 	path := a.Object.File
-	old, exists, err := dir.Read(path)
+	content, err := open.old(path)
 	if err != nil {
 		return nil, err
 	}
 	// Only a file object can stand for a file that is not there.
-	if !exists && !a.Object.IsFile() {
+	if content == nil && !a.Object.IsFile() {
 		return nil, fmt.Errorf("%s: no such file", path)
+	}
+	var old []byte
+	if content != nil {
+		if old, err = io.ReadAll(content); err != nil {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
 	}
 	spans, err := a.Object.Spans(io.NewSectionReader(bytes.NewReader(old), 0, int64(len(old))))
 	if err != nil {
