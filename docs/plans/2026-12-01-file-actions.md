@@ -185,6 +185,8 @@ action, so no client can reach an unfinished action.
 | 20 | feature | Add the batch tool that resolves all actions before one operation, and its properties | It needs every other action to exist. | |
 | 21 | refactor | Give the search of a text a file of its own in internal/edit | The actions' computations stayed in the tools, so the search alone had no place of its own. | yes |
 | 22 | fix | Review fixes: one operation at a time, short contents, a batch's arguments and open files, the journal's file | The final review found them. | |
+| 23 | infrastructure | Run vet and the tests with the race detector on GitHub | The pull request had no check. | |
+| 24 | fix | Make the test of an abandoned call independent of timing | The workflow's first run failed on it. | |
 
 Reductions taken: none. Until stage 16 every registered tool changes one
 file per operation, so no restore is needed before it.
@@ -431,6 +433,18 @@ stages 12 and 17 repeat that trial for the new tools.
 | 22.12 | Skip the allocation test under the race detector, and test two long lines | test | 18 |
 | 22.13 | Record the final review and its fixes in the plan | cleanup | 80 |
 
+### Stage 23
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 23.1 | Run vet and the tests with the race detector on GitHub | infrastructure | 20 |
+
+### Stage 24
+
+| # | Summary | Kind | Est. lines |
+| --- | --- | --- | --- |
+| 24.1 | Hold the abandoned call in the test until the server has cancelled it | test | 23 |
+
 ## Changes to the plan
 
 - Step 1.2 landed with 106 lines, 6 over the limit: my check read the size script's output through a pipe and lost its exit status. Later steps go through a script that stops on it.
@@ -453,6 +467,8 @@ stages 12 and 17 repeat that trial for the new tools.
 - Stages 19 to 21: in a batch, an action reads each file as the actions before it leave it. The server keeps one change for each file and joins a later change into it, so the hooks, the journal and the restore get edits of the file's content on the disk. For that, a content after edits is a list of pieces (spans of the old content, texts, other contents), which a reader reads at any offset; `Change.New` reads the same pieces. A file that a batch creates and then removes is no part of its operation. A batch holds no batch. The batch stage reached 461 lines, so the joined changes are stage 19 and the tool with its properties stage 20. The regroup of `internal/edit` is stage 21 and smaller than planned: the actions' computations are in the tools, so the search of a text alone moved, into `search.go`. Run of 2026-12-02: `go test -count=1 ./...` passes with no skipped test, and the properties pass with `-rapid.checks=3000`. Planted defects: an edit that drops the first of two inserted contents fails the property of valid actions after 22 tests; a removed file that a later action can still read fails the property of invalid actions after 262 tests.
 - Trial of 2026-12-02 after stage 21, Claude Code 2.1.273 with Haiku and the seven tools, with the texts of shop.go and cart.go in the prompt: rename an identifier in every .go file with one substitute, then one batch that removes a function, removes the import block and adds a first line. Both calls had valid arguments: `{"object": {"file": "*.go"}, "pattern": "\\bprices\\b", "replacement": "amounts"}`, and a batch of two deletes by range and one insert at the start. Both files were correct; the removed import block left two empty lines.
 - Stage 22, the final review of 2026-12-02. The first round found nine defects, all confirmed and fixed (steps 22.1 to 22.8). The largest: the server had no lock, so an operation that resolved before another one's write wrote over that operation's edits. The server now runs one operation at a time, from its first read to its last hook; a hook that calls a tool of the same server would wait forever, and the README says so. The user accepted this limit on 2026-12-02. The confirmation round found four defects in those fixes (steps 22.9 to 22.12). One was a data loss: my fix let a batch remove `a` and create `a/b`, and a failed later write then left a directory where the restore had to write `a`. The batch refuses such a path again, as before the review, and the README names the limit. Steps 22.9 to 22.12 have no reviewer's verdict, since the review ends after one confirmation round. Without an automated test: the order in `contents.stage` (no tool returns a refused edit, and the type is unexported), the limit of open files and the journal's file in the command (both measured with the built command).
+
+- Stages 23 and 24, of 2026-12-03, after the pull request `bilus/mcp-kit#1`. The repository on GitHub is public, with `main` at the first commit. Before the push, one commit removed a local path from the first review's report. Stage 23 adds the workflow `test`: `go vet ./...` and `go test -count=1 -race ./...` on every pull request and on a push to `main`. Its first run failed in `TestChange_OfAClientThatGaveUpWhileItWaited`: the test released the first call right after the client gave up, and the server gave the lock to the abandoned call before it had cancelled that call. Locally the test failed in 53 of 600 runs with one and two processors, and in none with all processors. A ping before the release lowered that to 12 of 600 and no further, because the SDK cancels a call in a goroutine of its own, so no answer shows the client that the cancellation took effect. In stage 24 the test adds a middleware to its server, and the middleware holds the second call until its context is done. The server's code has no change. Measured: 600 of 600 runs pass; without the server's check of the context 19 of 20 runs fail; the workflow's run on the fix passes. The one run that passes without the check has the final insert before the abandoned call's write.
 
 ## Follow-ups
 
