@@ -56,9 +56,15 @@ func module(t *testing.T, files args) string {
 // connect starts a server on root and returns a client's session with it.
 func connect(t *testing.T, root string, ask elicit, hooks ...mcpkit.Hook) *mcp.ClientSession {
 	t.Helper()
+	return connectTo(t, mcpkit.New(root, hooks...), ask)
+}
+
+// connectTo returns a client's session with the server.
+func connectTo(t *testing.T, s *mcp.Server, ask elicit) *mcp.ClientSession {
+	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	if _, err := mcpkit.New(root, hooks...).Connect(ctx, st, nil); err != nil {
+	if _, err := s.Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, &mcp.ClientOptions{ElicitationHandler: ask})

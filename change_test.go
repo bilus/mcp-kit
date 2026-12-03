@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -130,7 +131,19 @@ func TestChange_OfAClientThatGaveUpWhileItWaited(t *testing.T) {
 		})
 		return nil
 	}}
-	cs := connect(t, root, nil, h)
+	s := mcpkit.New(root, h)
+	calls := atomic.Int32{}
+	// The second call reaches its tool after the server has read that the
+	// client gave up, which the client cannot observe.
+	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if method == "tools/call" && calls.Add(1) == 2 {
+				<-ctx.Done()
+			}
+			return next(ctx, method, req)
+		}
+	})
+	cs := connectTo(t, s, nil)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
